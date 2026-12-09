@@ -3,10 +3,10 @@ import {createGlassCatfish} from './glass-catfish.js';
 import {createLoach} from './loach.js';
 import {planShrimpRoute,shrimpBlocked,safeShrimpPosition} from './shrimp-navigation.js';
 import {createCory} from './cory.js';
-import {createPuffer} from './puffer.js?v=reference';
-import {setupFullscreen} from './fullscreen.js?v=gesturefix';
-import {createAquariumSound} from './aquarium-audio.js?v=melody2';
-import {createThemes} from './themes.js?v=20261031-originalarch';
+import {createPuffer} from './puffer.js';
+import {setupFullscreen} from './fullscreen.js';
+import {createAquariumSound} from './aquarium-audio.js';
+import {createThemes} from './themes.js';
 import * as T from './three.module.js';
 import {METRES_PER_UNIT,swimmingFrequency,bodyWave,terminalSpeed,feedingProbability,approachChance,clamp} from './biology.js';
 const $=s=>document.querySelector(s),canvas=$('#c'),host=$('#scene');
@@ -207,7 +207,7 @@ updateWaterMesh(0);animationId=requestAnimationFrame(animate);
 
 const themes=createThemes({root,classicDecor,obstacles,terrainHeight,ambient,sun,rim,aquaFill,violetFill,waterMaterial:wm,night:()=>night});
 const reef=createReef({root,foods,onEat:()=>{eaten++;updateStatus('小丑魚進食');}});
-function selectTheme(value){if(reefMode)return;const selected=themes.apply(value);$('#theme').value=selected;}
+function selectTheme(value){if(reefMode)return;const selected=themes.apply(value);$('#theme').value=selected;document.documentElement.dataset.theme=selected;try{localStorage.setItem('aquarium-theme',selected)}catch{}}
 $('#theme').onchange=e=>selectTheme(e.target.value);let remembered='classic';try{remembered=localStorage.getItem('aquarium-theme')||'classic'}catch{}selectTheme(remembered);const previousLightClick=$('#light').onclick;$('#light').onclick=()=>{previousLightClick();themes.lighting();};
 
 function updateLighting(){const value=Number($('#brightness').value);themes.setLight($('#lightColor').value,value/100);$('#brightnessValue').textContent=value+'%';}
@@ -235,7 +235,7 @@ function applySpecies(){
  $('#hint').textContent=selectedSpecies.size?'居民已更新':'勾選居民，開始佈置';
  residents=selectedSpecies.size===1&&selectedSpecies.has('puffer')?'puffer':'community';document.documentElement.dataset.residents=reefMode?'reef':residents;
 }
-function setResidents(value){if(!selectedSpecies.has('puffer')&&!reefMode)savedCommunity=new Set(selectedSpecies);const wasReef=reefMode;reefMode=value==='reef';if(reefMode&&!wasReef){savedFreshTheme=themes.current;themes.apply('classic');}if(!reefMode&&wasReef){themes.apply(savedFreshTheme);$('#theme').value=savedFreshTheme;}
+function setResidents(value){if(!selectedSpecies.has('puffer')&&!reefMode)savedCommunity=new Set(selectedSpecies);const wasReef=reefMode;reefMode=value==='reef';if(reefMode&&!wasReef){savedFreshTheme=themes.current;const active=themes.apply('classic');document.documentElement.dataset.theme=active;}if(!reefMode&&wasReef){const active=themes.apply(savedFreshTheme);$('#theme').value=active;document.documentElement.dataset.theme=active;}
  reef.group.visible=reefMode;terrainMesh.visible=!reefMode;pebble.visible=!reefMode;soilWall.visible=!reefMode;$('#theme').disabled=reefMode;
  if(reefMode){for(const o of classicDecor)o.visible=false;for(const rock of root.children.filter(o=>o.userData.landscapeRock))rock.visible=false;}
  selectedSpecies=value==='reef'?new Set(['reef']):value==='puffer'?new Set(['puffer']):value==='cory'?new Set([...communitySpecies,'cory','loach']):new Set(savedCommunity);feedKind=value==='puffer'?'bloodworm':value==='cory'?'sinking':'pellet';applySpecies();}
