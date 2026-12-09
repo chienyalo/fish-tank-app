@@ -99,6 +99,18 @@ export function mountAquariumHost(options = {}) {
     };
   }
 
+  const cleanups = [];
+  function on(target, type, handler, opts) {
+    target.addEventListener(type, handler, opts);
+    cleanups.push(() => target.removeEventListener(type, handler, opts));
+  }
+  function bindProp(target, prop, handler) {
+    target[prop] = handler;
+    cleanups.push(() => {
+      if (target[prop] === handler) target[prop] = null;
+    });
+  }
+
   let drag = null;
   const pointers = new Map();
   let pinchDist = 0;
@@ -109,13 +121,9 @@ export function mountAquariumHost(options = {}) {
     pinchDist = 0;
   }
 
-  canvas.addEventListener('lostpointercapture', e => {
-    pointers.delete(e.pointerId);
-    drag = null;
-    pinchDist = 0;
-  });
+  on(canvas, 'lostpointercapture', resetGestures);
 
-  canvas.addEventListener('pointerdown', e => {
+  on(canvas, 'pointerdown', e => {
     canvas.focus?.();
     canvas.setPointerCapture?.(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -126,7 +134,7 @@ export function mountAquariumHost(options = {}) {
     }
   });
 
-  canvas.addEventListener('pointermove', e => {
+  on(canvas, 'pointermove', e => {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2) {
@@ -154,7 +162,7 @@ export function mountAquariumHost(options = {}) {
     drag.y = e.clientY;
   });
 
-  canvas.addEventListener('pointerup', e => {
+  on(canvas, 'pointerup', e => {
     pointers.delete(e.pointerId);
     if (drag && !drag.moved && !paused) {
       const ndc = pickNdc(e);
@@ -173,12 +181,13 @@ export function mountAquariumHost(options = {}) {
     drag = null;
   });
 
-  canvas.addEventListener('pointercancel', e => {
+  on(canvas, 'pointercancel', e => {
     pointers.delete(e.pointerId);
     drag = null;
   });
 
-  canvas.addEventListener(
+  on(
+    canvas,
     'wheel',
     e => {
       e.preventDefault();
@@ -200,47 +209,47 @@ export function mountAquariumHost(options = {}) {
     refreshModes();
   }
 
-  $('#orbit').onclick = () => toggleMode('orbit');
-  $('#ripple').onclick = () => {
+  bindProp($('#orbit'), 'onclick', () => toggleMode('orbit'));
+  bindProp($('#ripple'), 'onclick', () => {
     toggleMode('ripple');
     if (modes.ripple && !paused) simulation.disturb(0, 0.3, 1.2);
-  };
-  $('#feed').onclick = () => {
+  });
+  bindProp($('#feed'), 'onclick', () => {
     toggleMode('feed');
     if (modes.feed) simulation.feedAt(0, 0.5);
-  };
+  });
 
-  $('#auto').onclick = () => {
+  bindProp($('#auto'), 'onclick', () => {
     autoOrbit = simulation.setAutoOrbit(!autoOrbit);
     $('#auto').setAttribute('aria-pressed', String(autoOrbit));
-  };
+  });
 
-  $('#home').onclick = () => {
+  bindProp($('#home'), 'onclick', () => {
     resetGestures();
     resize();
     simulation.resetCamera();
     autoOrbit = false;
     $('#auto').setAttribute('aria-pressed', 'false');
     refreshModes();
-  };
+  });
 
-  $('#pause').onclick = () => {
+  bindProp($('#pause'), 'onclick', () => {
     paused = simulation.setPaused(!paused);
     $('#pause').setAttribute('aria-pressed', String(paused));
     $('#pauseLabel').textContent = paused ? '繼續' : '暫停';
     setHint(paused ? '已暫停魚群、水波與水草；仍可拖曳觀賞。' : '魚群與水流繼續運行。');
-  };
+  });
 
-  $('#light').onclick = () => {
+  bindProp($('#light'), 'onclick', () => {
     night = simulation.setNightMode(!night);
     $('#light').setAttribute('aria-pressed', String(night));
     $('#lightLabel').textContent = night ? '月光' : '日光';
-  };
+  });
 
-  $('#flow').oninput = e => {
+  bindProp($('#flow'), 'oninput', e => {
     simulation.setFlow(Number(e.target.value) / 100);
     $('#flowValue').textContent = e.target.value + '%';
-  };
+  });
 
   setupFullscreenFn({
     host,
@@ -255,7 +264,7 @@ export function mountAquariumHost(options = {}) {
     win,
   });
 
-  canvas.addEventListener('keydown', e => {
+  on(canvas, 'keydown', e => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', '+', '-', '='].includes(e.key)) {
       e.preventDefault();
     }
@@ -283,7 +292,7 @@ export function mountAquariumHost(options = {}) {
   let audio = null;
   let gain = null;
   let soundOn = false;
-  $('#sound').onclick = async () => {
+  bindProp($('#sound'), 'onclick', async () => {
     try {
       if (!audio) {
         if (createAudio) {
@@ -304,9 +313,9 @@ export function mountAquariumHost(options = {}) {
     } catch {
       setHint('此瀏覽器目前無法播放音樂，請稍後再試。');
     }
-  };
+  });
 
-  canvas.addEventListener('webglcontextlost', e => {
+  on(canvas, 'webglcontextlost', e => {
     e.preventDefault();
     setHint('繪圖連線中斷，請重新整理頁面。');
   });
@@ -361,7 +370,7 @@ export function mountAquariumHost(options = {}) {
     } catch {}
   }
 
-  $('#theme').onchange = e => selectTheme(e.target.value);
+  bindProp($('#theme'), 'onchange', e => selectTheme(e.target.value));
   let remembered = 'classic';
   try {
     remembered = storage?.getItem('aquarium-theme') || 'classic';
@@ -374,22 +383,22 @@ export function mountAquariumHost(options = {}) {
     simulation.setBrightness(value / 100);
     $('#brightnessValue').textContent = value + '%';
   }
-  $('#lightColor').onchange = updateLighting;
-  $('#brightness').oninput = updateLighting;
+  bindProp($('#lightColor'), 'onchange', updateLighting);
+  bindProp($('#brightness'), 'oninput', updateLighting);
 
-  $('#selectAllResidents').onchange = e => syncResidentUI(simulation.selectAllResidents(e.target.checked));
+  bindProp($('#selectAllResidents'), 'onchange', e => syncResidentUI(simulation.selectAllResidents(e.target.checked)));
   doc.querySelectorAll('[data-select-group]').forEach(input =>
-    input.addEventListener('change', () =>
+    on(input, 'change', () =>
       syncResidentUI(simulation.selectResidentGroup(input.dataset.selectGroup.split(','), input.checked))
     )
   );
   doc.querySelectorAll('[data-species]').forEach(input =>
-    input.addEventListener('change', () => syncResidentUI(simulation.toggleSpecies(input.dataset.species, input.checked)))
+    on(input, 'change', () => syncResidentUI(simulation.toggleSpecies(input.dataset.species, input.checked)))
   );
-  $('#tankConfig').onchange = e => syncResidentUI(simulation.setTankConfiguration(e.target.value));
-  $('#foodType').onchange = e => {
+  bindProp($('#tankConfig'), 'onchange', e => syncResidentUI(simulation.setTankConfiguration(e.target.value)));
+  bindProp($('#foodType'), 'onchange', e => {
     simulation.setFoodType(e.target.value);
-  };
+  });
 
   syncResidentUI(simulation.setTankConfiguration('community'));
 
@@ -416,7 +425,7 @@ export function mountAquariumHost(options = {}) {
     animationId = raf?.(animate) ?? null;
   }
 
-  doc.addEventListener('visibilitychange', () => {
+  on(doc, 'visibilitychange', () => {
     previous = null;
     accumulator = 0;
     if (doc.hidden) {
@@ -435,6 +444,8 @@ export function mountAquariumHost(options = {}) {
   function destroy() {
     if (animationId !== null) caf?.(animationId);
     animationId = null;
+    resetGestures();
+    for (const cleanup of cleanups.splice(0)) cleanup();
     resizeObserver?.disconnect?.();
     audio?.suspend?.();
   }
