@@ -68,27 +68,6 @@ export function createTankSimulation(options = {}) {
   const root = new T.Group();
   scene.add(root);
 
-  const ambient = new T.HemisphereLight(0xcadfff, 0x101f51, 1.75);
-  scene.add(ambient);
-  const sun = new T.DirectionalLight(0xe7f3ff, 3.6);
-  sun.position.set(0, 10, 0);
-  sun.target.position.set(0, 0, 0);
-  scene.add(sun.target);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.1, far: 25 });
-  sun.shadow.bias = -0.0005;
-  scene.add(sun);
-  const rim = new T.DirectionalLight(0x4865ff, 1.7);
-  rim.position.set(3.5, 9, -0.8);
-  scene.add(rim);
-  const aquaFill = new T.DirectionalLight(0x69e8eb, 0.85);
-  aquaFill.position.set(-3.5, 9, 0.8);
-  scene.add(aquaFill);
-  const violetFill = new T.DirectionalLight(0xb8a0ff, 0.65);
-  violetFill.position.set(0, 9, 1.2);
-  scene.add(violetFill);
-
   const dummy = new T.Object3D();
   function box(w, h, d, m, x, y, z, parent = root) {
     const a = new T.Mesh(new T.BoxGeometry(w, h, d), m);
@@ -160,7 +139,9 @@ export function createTankSimulation(options = {}) {
   bark.colorSpace = T.SRGBColorSpace;
 
   const woodMat = mat(0xa58d6b, { map: bark, roughness: 0.95 });
-  const obstacles = [];
+  const initialObstacles = [];
+  const classicDecor = [];
+  const classicPlants = [];
   function branch(points, radius) {
     const curve = new T.CatmullRomCurve3(points.map(p => V(...p)));
     const tube = new T.TubeGeometry(curve, 32, radius, 11, false);
@@ -180,8 +161,9 @@ export function createTankSimulation(options = {}) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     root.add(mesh);
+    classicDecor.push(mesh);
     for (let i = 0; i <= 16; i++) {
-      obstacles.push({
+      initialObstacles.push({
         p: curve.getPoint(i / 16),
         r: radius + 0.1,
         shrimpRadius: radius * (1 - (i / 16) * 0.5) * 1.15,
@@ -226,7 +208,8 @@ export function createTankSimulation(options = {}) {
     m.rotation.y = rng(-1, 1);
     root.add(m);
     landscapeRocks.push(m);
-    obstacles.push({
+    classicDecor.push(m);
+    initialObstacles.push({
       p: V(x, y, z),
       r: Math.max(sx, sy, sz) * 0.72,
       shrimpShape: { sx: sx * 1.05, sy: sy * 1.05, sz: sz * 1.05, yaw: m.rotation.y },
@@ -256,6 +239,7 @@ export function createTankSimulation(options = {}) {
     moss.setColorAt(i, new T.Color().setHSL(rng(0.21, 0.28), 0.52, rng(0.18, 0.4)));
   }
   root.add(moss);
+  classicDecor.push(moss);
 
   const uniforms = { time: { value: 0 }, flow: { value: 0.4 } };
   function plantMat(color) {
@@ -313,6 +297,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       mesh.setColorAt(i, new T.Color().setHSL(red ? rng(0.94, 0.99) : rng(0.22, 0.32), red ? 0.55 : 0.53, rng(0.36, 0.66)));
     });
     root.add(mesh);
+    classicPlants.push(mesh);
   }
   leafInstances(leaves.filter(l => l.red), true);
   leafInstances(leaves.filter(l => !l.red), false);
@@ -334,6 +319,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     grass.setColorAt(i, new T.Color().setHSL(rng(0.2, 0.27), 0.6, rng(0.34, 0.66)));
   }
   root.add(grass);
+  classicPlants.push(grass);
 
   const tallgrass = new T.InstancedMesh(grassGeo, plantMat(0x568b36), 120);
   for (let i = 0; i < 120; i++) {
@@ -344,6 +330,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     tallgrass.setMatrixAt(i, dummy.matrix);
   }
   root.add(tallgrass);
+  classicPlants.push(tallgrass);
 
   const roots = new T.InstancedMesh(new T.CylinderGeometry(0.008, 0.003, 1, 3), plantMat(0x73934d), 35);
   for (let i = 0; i < 35; i++) {
@@ -354,8 +341,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     roots.setMatrixAt(i, dummy.matrix);
   }
   root.add(roots);
-
-  const classicDecor = root.children.filter(o => o !== terrainMesh && o !== pebble).slice(2);
+  classicPlants.push(roots);
 
   // Substrate walls
   const soilVertices = [];
@@ -457,11 +443,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   let flow = 0.32;
   let time = 0;
   let paused = false;
-  let night = false;
   let autoOrbit = false;
-  let lightColor = 'white';
-  let brightness = 1;
-  let exposure = 1.35;
   let viewportHeight = 700;
   let statusMessage = '拖曳轉換視角，或撒下一小撮飼料，看看誰會先靠近。';
 
@@ -801,7 +783,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   const tankEnvironment = createTankEnvironment({
     root,
     terrainHeight,
-    obstacles,
+    obstacles: initialObstacles,
     waterY,
     random: rand,
     onWaterEntry: (x, z, strength) => disturb(x, z, strength),
@@ -993,10 +975,11 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       eaten: 0,
     });
   }
+  const initialShrimpObstacles = tankEnvironment.getObstacles();
   for (const [i, s] of shrimps.entries()) {
     const p = safeShrimpPosition(
       { x: s.g.position.x, z: i % 2 ? 1.95 : s.g.position.z },
-      obstacles,
+      initialShrimpObstacles,
       terrainHeight,
       shrimps.slice(0, i).map(o => o.g.position)
     );
@@ -1004,6 +987,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   }
 
   function updateShrimps(dt) {
+    const activeObstacles = tankEnvironment.getObstacles();
     for (const s of shrimps) {
       if (!s.g.visible) continue;
       const p = s.g.position;
@@ -1030,7 +1014,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         let clear = true;
         for (let k = 1; k <= 12; k++) {
           if (
-            shrimpBlocked(p.x + (dx * k) / 12, p.z + (dz * k) / 12, obstacles, terrainHeight) ||
+            shrimpBlocked(p.x + (dx * k) / 12, p.z + (dz * k) / 12, activeObstacles, terrainHeight) ||
             Math.abs(p.x + (dx * k) / 12) > 4.5 ||
             Math.abs(p.z + (dz * k) / 12) > 2.1
           ) {
@@ -1045,10 +1029,10 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         s.route = null;
         s.restUntil = time + 0.4;
       }
-      if (shrimpBlocked(p.x, p.z, obstacles, terrainHeight)) {
+      if (shrimpBlocked(p.x, p.z, activeObstacles, terrainHeight)) {
         const safe = safeShrimpPosition(
           p,
-          obstacles,
+          activeObstacles,
           terrainHeight,
           shrimps.filter(o => o !== s && o.g.visible).map(o => o.g.position)
         );
@@ -1067,7 +1051,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       }
       if (!s.route || (s.route.length === 0 && time > (s.routeAt || 0)) || (target !== s.routeFood && !s.escaping)) {
         const goal = target ? target.m.position : { x: rng(-4.3, 4.3), z: rng(-1.95, 2.05) };
-        s.route = planShrimpRoute(p, goal, obstacles, terrainHeight);
+        s.route = planShrimpRoute(p, goal, activeObstacles, terrainHeight);
         s.routeAt = time + rng(5, 9);
         s.routeFood = target;
         s.escaping = Boolean(s.route.escape);
@@ -1083,7 +1067,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       }
       if (time - s.watchAt > 12) {
         if (Math.hypot(p.x - s.watchP.x, p.z - s.watchP.z) < 0.06) {
-          s.route = planShrimpRoute(p, { x: 0, z: 1.9 }, obstacles, terrainHeight);
+          s.route = planShrimpRoute(p, { x: 0, z: 1.9 }, activeObstacles, terrainHeight);
           s.escaping = Boolean(s.route.escape);
           s.routeFood = null;
           s.restUntil = 0;
@@ -1115,7 +1099,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
             : Math.min(length, s.speed * dt * (crowded ? 0.72 : 1) * Math.max(0, Math.cos(remaining)));
         const x = clamp(p.x + Math.cos(s.heading) * move, -4.6, 4.6);
         const z = clamp(p.z - Math.sin(s.heading) * move, -2.17, 2.17);
-        if (!shrimpBlocked(x, z, obstacles, terrainHeight)) {
+        if (!shrimpBlocked(x, z, activeObstacles, terrainHeight)) {
           p.x = x;
           p.z = z;
           s.blockedFor = 0;
@@ -1126,7 +1110,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
             s.blockedFor = 0;
           }
         }
-        walking = move > 0 && !shrimpBlocked(x, z, obstacles, terrainHeight);
+        walking = move > 0 && !shrimpBlocked(x, z, activeObstacles, terrainHeight);
         if (!s.progressAt) {
           s.progressAt = time;
           s.progressP = p.clone();
@@ -1339,6 +1323,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
 
     tankEnvironment.stepFeed(dt, { time, flow, slosh });
 
+    const activeObstacles = tankEnvironment.getObstacles();
     for (const f of fishes.filter(fish => fish.g.visible)) {
       f.cooldown = Math.max(0, f.cooldown - dt);
       f.hunger = clamp(f.hunger + dt * 0.00045, 0, 1);
@@ -1438,7 +1423,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         if (f.p[key] - bottom < margin) force[key] += (margin - (f.p[key] - bottom)) * 2.4;
         if (top - f.p[key] < margin) force[key] -= (margin - (top - f.p[key])) * 2.4;
       }
-      for (const ob of obstacles) {
+      for (const ob of activeObstacles) {
         delta.copy(f.p).sub(ob.p);
         const d = delta.length();
         if (d < ob.r + 0.25 && d > 0.001) force.addScaledVector(delta, ((ob.r + 0.25 - d) * 4) / d);
@@ -1457,7 +1442,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       f.v.clampLength(0.025, f.target ? 0.82 : 0.58);
       f.p.addScaledVector(f.v, dt);
 
-      for (const ob of obstacles) {
+      for (const ob of activeObstacles) {
         delta.copy(f.p).sub(ob.p);
         const d = delta.length();
         const r = ob.r + 0.07;
@@ -1498,17 +1483,14 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
 
   // Themes & Reef
   const themes = createThemes({
+    scene,
     root,
-    classicDecor,
-    obstacles,
-    terrainHeight,
-    ambient,
-    sun,
-    rim,
-    aquaFill,
-    violetFill,
+    tankEnvironment,
     waterMaterial: wm,
-    night: () => night,
+    classicDecor,
+    classicPlants,
+    landscapeRocks,
+    onExposureChange,
   });
   const reef = createReef({
     root,
@@ -1575,6 +1557,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     soilWall.visible = !reefMode;
     if (reefMode) {
       for (const o of classicDecor) o.visible = false;
+      for (const p of classicPlants) p.visible = false;
       for (const r of landscapeRocks) r.visible = false;
     }
     selectedSpecies =
@@ -1643,29 +1626,15 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   }
 
   function setNightMode(nextNight) {
-    night = Boolean(nextNight);
-    ambient.intensity = night ? 0.8 : 1.75;
-    sun.intensity = night ? 0.75 : 3.6;
-    rim.intensity = night ? 1.1 : 1.7;
-    aquaFill.intensity = night ? 0.3 : 0.85;
-    violetFill.intensity = night ? 0.3 : 0.65;
-    sun.color.set(night ? 0x8aabff : 0xe7f3ff);
-    exposure = night ? 1 : 1.35;
-    onExposureChange(exposure);
-    themes.lighting();
-    return night;
+    return themes.setLighting({ night: nextNight }).night;
   }
 
   function setLightColor(color) {
-    lightColor = color === 'blue' ? 'blue' : 'white';
-    themes.setLight(lightColor, brightness);
-    return lightColor;
+    return themes.setLighting({ color }).color;
   }
 
   function setBrightness(brightness01) {
-    brightness = clamp(Number(brightness01) || 0, 0, 2);
-    themes.setLight(lightColor, brightness);
-    return brightness;
+    return themes.setLighting({ brightness: brightness01 }).brightness;
   }
 
   // Focused explicit regression-setup helpers
@@ -1779,6 +1748,10 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       groupSelectStates[groupKey] = computeSelectState(keys);
     }
 
+    const lightingState = themes.getLightingState();
+    const { ambient, sun, rim, aquaFill, violetFill } = themes.lights;
+    const activeObstacles = tankEnvironment.getObstacles();
+
     return {
       time,
       paused,
@@ -1801,10 +1774,10 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       selectAllState: computeSelectState(allCommunitySpecies),
       groupSelectStates,
       lighting: {
-        night,
-        color: lightColor,
-        brightness,
-        exposure,
+        night: lightingState.night,
+        color: lightingState.color,
+        brightness: lightingState.brightness,
+        exposure: lightingState.exposure,
         ambientIntensity: ambient.intensity,
         sunIntensity: sun.intensity,
         rimIntensity: rim.intensity,
@@ -1926,8 +1899,8 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         })),
       },
       obstacles: {
-        count: obstacles.length,
-        items: obstacles.map(o => ({
+        count: activeObstacles.length,
+        items: activeObstacles.map(o => ({
           p: { x: o.p.x, y: o.p.y, z: o.p.z },
           r: o.r,
           ...(o.shrimpRadius !== undefined ? { shrimpRadius: o.shrimpRadius } : {}),
