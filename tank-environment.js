@@ -28,6 +28,7 @@ export function createTankEnvironment(options = {}) {
   const rng = (a, b) => a + (b - a) * rand();
   const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 
+  let activeObstacles = Array.isArray(obstacles) ? obstacles.slice() : [];
   const feeds = [];
   const activeFeed = new Set();
   const feedGeo = new T.IcosahedronGeometry(1, 1);
@@ -251,7 +252,12 @@ export function createTankEnvironment(options = {}) {
   }
 
   function getObstacles() {
-    return obstacles.slice();
+    return activeObstacles.slice();
+  }
+
+  function setObstacles(nextObstacles = []) {
+    activeObstacles = Array.isArray(nextObstacles) ? nextObstacles.slice() : [];
+    return getObstacles();
   }
 
   function getEdibleFeed(filter) {
@@ -314,6 +320,7 @@ export function createTankEnvironment(options = {}) {
   return {
     getGroundY,
     getObstacles,
+    setObstacles,
     getEdibleFeed,
     isFeedActive,
     consumeFeed,
