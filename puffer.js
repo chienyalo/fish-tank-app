@@ -1,9 +1,9 @@
 import * as T from './three.module.js';
-export function createPuffer({root,obstacles,terrainHeight,foods,random=Math.random,size=1,index=0,peers=[],onEat=()=>{}}){
+export function createPuffer({root,obstacles,terrainHeight,foods,random=Math.random,createCanvas,size=1,index=0,peers=[],onEat=()=>{}}){
  const g=new T.Group();g.visible=false;g.scale.setScalar(size);root.add(g);const shell=new T.MeshStandardMaterial({color:0xc3bb52,roughness:.48}),belly=new T.MeshStandardMaterial({color:0xece6bd,roughness:.65}),black=new T.MeshStandardMaterial({color:0x302b20}),finMat=new T.MeshStandardMaterial({color:0xc8c998,transparent:true,opacity:.38,side:T.DoubleSide,depthWrite:false});
  const ball=(r,m,x,y,z,sx=1,sy=1,sz=1)=>{const o=new T.Mesh(new T.SphereGeometry(r,20,14),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);g.add(o);return o;};
  // Continuous pear-shaped body: rounded head and belly taper into a slim caudal peduncle.
- const textureCanvas=document.createElement('canvas');textureCanvas.width=256;textureCanvas.height=128;const ctx=textureCanvas.getContext('2d'),patches=[];
+ const textureCanvas=createCanvas?createCanvas(256,128):(typeof document!=='undefined'?document.createElement('canvas'):{width:256,height:128,getContext:()=>({fillStyle:'',fillRect(){}})});textureCanvas.width=256;textureCanvas.height=128;const ctx=textureCanvas.getContext('2d'),patches=[];
  for(const side of [.25,.75])for(let i=0;i<11;i++)patches.push({u:.12+random()*.72,v:side+(random()-.5)*.2,rx:.025+random()*.035,ry:.025+random()*.035,phase:random()*6.28});
  for(let py=0;py<128;py++)for(let px=0;px<256;px++){const u=px/255,v=py/128,ventral=Math.max(0,-Math.cos(v*Math.PI*2)),base=new T.Color(0xa99e53).lerp(new T.Color(0xe2ddba),Math.pow(ventral,.65)),grain=(random()-.5)*.035;let mark=0;
  for(const patch of patches){const dx=(u-patch.u)/patch.rx,dy=(v-patch.v)/patch.ry,angle=Math.atan2(dy,dx),r=dx*dx+dy*dy,edge=1+.22*Math.sin(angle*3+patch.phase)+.13*Math.cos(angle*5-patch.phase);if(r<edge)mark=Math.max(mark,Math.min(1,(edge-r)*7));}
