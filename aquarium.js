@@ -340,10 +340,11 @@ export function mountAquariumHost(options = {}) {
     selectAllEl.checked = snap.selectAllState.checked;
     selectAllEl.indeterminate = snap.selectAllState.indeterminate;
     doc.querySelectorAll('[data-select-group]').forEach(input => {
-      const keys = input.dataset.selectGroup.split(',');
-      const count = keys.filter(k => selectedSet.has(k)).length;
-      input.checked = count === keys.length;
-      input.indeterminate = count > 0 && count < keys.length;
+      const state = snap.groupSelectStates?.[input.dataset.selectGroup];
+      if (state) {
+        input.checked = state.checked;
+        input.indeterminate = state.indeterminate;
+      }
     });
 
     $('#residentSummary').textContent = snap.residentSummary;

@@ -1255,6 +1255,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         foods,
         index,
         peers: glassCats,
+        random: rand,
         onEat: () => {
           eaten++;
           updateStatus('玻璃貓魚進食');
@@ -1269,6 +1270,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       terrainHeight,
       foods,
       index,
+      random: rand,
       onEat: () => {
         eaten++;
         updateStatus('蛇魚覓食');
@@ -1981,6 +1983,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         waveEnergy,
         geometryVersion: wg.attributes.position.version,
         heightsLength: heights.length,
+        heights: Array.from(heights),
       },
       camera: {
         yaw,
@@ -2079,7 +2082,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
           index,
           visible: l.g.visible,
           bodyLength: l.g.userData.bodyLength,
-          position: { x: l.g.position.x, y: l.g.position.y, z: l.g.position.z },
+          position: { x: l.head.x, y: terrainHeight(l.head.x, l.head.z) + 0.065, z: l.head.z },
           childPositionsFinite: l.g.children.every(m => m.position.toArray().every(Number.isFinite)),
           hasColorAttribute: Boolean(body),
           bodyVerticesFinite: includeGeometryChecks
