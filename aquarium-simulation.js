@@ -2104,6 +2104,8 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         items: obstacles.map(o => ({
           p: { x: o.p.x, y: o.p.y, z: o.p.z },
           r: o.r,
+          ...(o.shrimpRadius !== undefined ? { shrimpRadius: o.shrimpRadius } : {}),
+          ...(o.shrimpShape ? { shrimpShape: { ...o.shrimpShape } } : {}),
         })),
       },
       scenery: {
