@@ -16,10 +16,10 @@ export function createTankEnvironment(options = {}) {
     obstacles = [],
     waterY = 4.97,
     random: customRandom,
-    maxFoods = 280,
-    maxFoodAge = 180,
+    maxFeed = 280,
+    maxFeedAge = 180,
     onWaterEntry = () => {},
-    onFoodRemoved = () => {},
+    onFeedRemoved = () => {},
   } = options;
 
   if (!root) throw new Error('createTankEnvironment requires a Three.js root Object3D');
@@ -28,10 +28,10 @@ export function createTankEnvironment(options = {}) {
   const rng = (a, b) => a + (b - a) * rand();
   const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 
-  const foods = [];
-  const activeFoods = new Set();
-  const foodGeo = new T.IcosahedronGeometry(1, 1);
-  const foodMat = new T.MeshStandardMaterial({ color: 0xc49a62, roughness: 0.95 });
+  const feeds = [];
+  const activeFeed = new Set();
+  const feedGeo = new T.IcosahedronGeometry(1, 1);
+  const feedMat = new T.MeshStandardMaterial({ color: 0xc49a62, roughness: 0.95 });
   const sinkingMat = new T.MeshStandardMaterial({ color: 0x87603b, roughness: 1 });
   const bloodwormMaterial = new T.MeshStandardMaterial({
     color: 0xffffff,
@@ -39,7 +39,7 @@ export function createTankEnvironment(options = {}) {
     roughness: 0.32,
     metalness: 0,
   });
-  let nextFoodId = 1;
+  let nextFeedId = 1;
 
   function makeBloodwormGeometry() {
     const length = rng(0.065, 0.095);
@@ -84,13 +84,22 @@ export function createTankEnvironment(options = {}) {
     return geo;
   }
 
-  function spawnFood(x, z, kind = 'pellet', spawnOptions = {}) {
+  function getSloshSurfaceY(x, z, slosh) {
+    return (
+      waterY +
+      (Math.tanh(slosh.x) * 0.22 * x) / 5 +
+      (Math.tanh(slosh.z) * 0.22 * z) / 2.5
+    );
+  }
+
+  function spawnFeed(x, z, kind = 'pellet', spawnOptions = {}) {
     const feedKind = kind === 'bloodworm' || kind === 'sinking' ? kind : 'pellet';
-    const count = spawnOptions.count ?? (feedKind === 'bloodworm' ? 5 : 14);
+    const requestedCount = spawnOptions.count ?? (feedKind === 'bloodworm' ? 5 : 14);
+    const count = Math.max(0, Math.min(requestedCount, maxFeed));
     const spread = spawnOptions.spread ?? 0.3;
 
-    while (foods.length > 0 && foods.length + count > maxFoods) {
-      removeFood(foods[0], 'evicted');
+    while (feeds.length > 0 && feeds.length + count > maxFeed) {
+      removeFeed(feeds[0], 'evicted');
     }
 
     const spawned = [];
@@ -98,7 +107,7 @@ export function createTankEnvironment(options = {}) {
     for (let i = 0; i < count; i++) {
       const diameterMM = rng(0.25, 0.55);
       const radius = diameterMM / 1000 / METRES_PER_UNIT / 2;
-      const m = new T.Mesh(foodGeo, foodMat);
+      const m = new T.Mesh(feedGeo, feedMat);
       m.scale.setScalar(radius);
       const px = spread === 0 ? clamp(x, -4.5, 4.5) : clamp(x + rng(-spread, spread), -4.5, 4.5);
       const py = spawnOptions.y !== undefined ? spawnOptions.y : waterY + rng(0.3, 0.65);
@@ -120,7 +129,7 @@ export function createTankEnvironment(options = {}) {
       }
 
       const item = {
-        id: nextFoodId++,
+        id: nextFeedId++,
         kind: feedKind,
         m,
         ownsGeometry,
@@ -132,7 +141,7 @@ export function createTankEnvironment(options = {}) {
         vz: rng(-0.3, 0.3),
         vy: rng(-0.15, 0),
         age: 0,
-        floatTime: feedKind !== 'pellet' ? 0 : rng(3, 14),
+        floatTime: spawnOptions.floatTime ?? (feedKind !== 'pellet' ? 0 : rng(3, 14)),
         sinkSpeed:
           feedKind === 'sinking'
             ? 0.24
@@ -140,93 +149,86 @@ export function createTankEnvironment(options = {}) {
             ? 0.045
             : terminalSpeed(diameterMM / 1000, rng(997.8, 1006)) / METRES_PER_UNIT,
       };
-      foods.push(item);
-      activeFoods.add(item);
+      feeds.push(item);
+      activeFeed.add(item);
       spawned.push(item);
     }
 
     return spawned;
   }
 
-  function stepFoods(dt, { time = 0, flow = 0.45, slosh = { x: 0, z: 0, vx: 0, vz: 0 } } = {}) {
-    for (const food of foods) {
-      if (food.kind === 'bloodworm' && !food.settled) {
-        food.m.rotation.z += dt * 0.35;
-        food.m.rotation.y += dt * 0.2;
+  function stepFeed(dt, { time = 0, flow = 0.45, slosh = { x: 0, z: 0, vx: 0, vz: 0 } } = {}) {
+    for (const feed of feeds) {
+      if (feed.kind === 'bloodworm' && !feed.settled) {
+        feed.m.rotation.z += dt * 0.35;
+        feed.m.rotation.y += dt * 0.2;
       }
-      if (food.settled) {
-        food.age += dt;
+      if (feed.settled) {
+        feed.age += dt;
         continue;
       }
-      if (food.airborne) {
-        food.vy -= (9.81 / METRES_PER_UNIT) * dt;
-        food.m.position.x = clamp(food.m.position.x + food.vx * dt, -4.7, 4.7);
-        food.m.position.z = clamp(food.m.position.z + food.vz * dt, -2.25, 2.25);
-        food.m.position.y += food.vy * dt;
-        const surfaceY =
-          waterY +
-          (Math.tanh(slosh.x) * 0.22 * food.m.position.x) / 5 +
-          (Math.tanh(slosh.z) * 0.22 * food.m.position.z) / 2.5;
-        if (food.m.position.y <= surfaceY) {
-          food.airborne = false;
-          food.m.position.y = surfaceY - 0.012;
-          food.vy = -Math.min(0.12, Math.abs(food.vy) * 0.012);
-          onWaterEntry(food.m.position.x, food.m.position.z, 0.025);
+      if (feed.airborne) {
+        feed.vy -= (9.81 / METRES_PER_UNIT) * dt;
+        feed.m.position.x = clamp(feed.m.position.x + feed.vx * dt, -4.7, 4.7);
+        feed.m.position.z = clamp(feed.m.position.z + feed.vz * dt, -2.25, 2.25);
+        feed.m.position.y += feed.vy * dt;
+        const surfaceY = getSloshSurfaceY(feed.m.position.x, feed.m.position.z, slosh);
+        if (feed.m.position.y <= surfaceY) {
+          feed.airborne = false;
+          feed.m.position.y = surfaceY - 0.012;
+          feed.vy = -Math.min(0.12, Math.abs(feed.vy) * 0.012);
+          onWaterEntry(feed.m.position.x, feed.m.position.z, 0.025);
         }
         continue;
       }
-      food.age += dt;
-      const terminal = food.age < food.floatTime ? 0 : -food.sinkSpeed;
-      food.vy += (terminal - food.vy) * (1 - Math.exp(-dt * 6));
-      food.m.position.y += food.vy * dt;
-      if (food.age < food.floatTime) {
-        food.m.position.y =
-          waterY -
-          0.012 +
-          (Math.tanh(slosh.x) * 0.22 * food.m.position.x) / 5 +
-          (Math.tanh(slosh.z) * 0.22 * food.m.position.z) / 2.5;
+      feed.age += dt;
+      const terminal = feed.age < feed.floatTime ? 0 : -feed.sinkSpeed;
+      feed.vy += (terminal - feed.vy) * (1 - Math.exp(-dt * 6));
+      feed.m.position.y += feed.vy * dt;
+      if (feed.age < feed.floatTime) {
+        feed.m.position.y = getSloshSurfaceY(feed.m.position.x, feed.m.position.z, slosh) - 0.012;
       }
-      food.m.position.x = clamp(
-        food.m.position.x + (Math.sin(time * 0.6 + food.m.position.z) * flow * 0.018 + slosh.vx * 0.02) * dt,
+      feed.m.position.x = clamp(
+        feed.m.position.x + (Math.sin(time * 0.6 + feed.m.position.z) * flow * 0.018 + slosh.vx * 0.02) * dt,
         -4.7,
         4.7
       );
-      food.m.position.z = clamp(
-        food.m.position.z + Math.cos(time * 0.45 + food.m.position.x) * flow * 0.01 * dt,
+      feed.m.position.z = clamp(
+        feed.m.position.z + Math.cos(time * 0.45 + feed.m.position.x) * flow * 0.01 * dt,
         -2.25,
         2.25
       );
 
-      const floor = terrainHeight(food.m.position.x, food.m.position.z) + 0.025;
-      if (food.m.position.y < floor) {
-        food.m.position.y = floor;
-        food.settled = true;
-        food.vy = 0;
+      const floor = terrainHeight(feed.m.position.x, feed.m.position.z) + 0.025;
+      if (feed.m.position.y < floor) {
+        feed.m.position.y = floor;
+        feed.settled = true;
+        feed.vy = 0;
       }
     }
 
-    for (let i = foods.length - 1; i >= 0; i--) {
-      if (foods[i].age > maxFoodAge) {
-        removeFood(foods[i], 'expired');
+    for (let i = feeds.length - 1; i >= 0; i--) {
+      if (feeds[i].age > maxFeedAge) {
+        removeFeed(feeds[i], 'expired');
       }
     }
   }
 
-  function updateFoodVisibility(camera, viewportHeight = 700) {
+  function updateFeedVisibility(camera, viewportHeight = 700) {
     const height = Math.max(1, viewportHeight);
     const unitPerPixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
-    for (const food of foods) {
-      if (food.kind === 'sinking') {
-        food.m.scale.set(0.028, 0.012, 0.028);
+    for (const feed of feeds) {
+      if (feed.kind === 'sinking') {
+        feed.m.scale.set(0.028, 0.012, 0.028);
         continue;
       }
-      if (food.kind === 'bloodworm') {
-        const pixelsPerUnit = 1 / (camera.position.distanceTo(food.m.position) * unitPerPixel);
-        food.m.scale.setScalar(Math.max(1, 14 / (food.m.geometry.userData.visibleLength * pixelsPerUnit)));
+      if (feed.kind === 'bloodworm') {
+        const pixelsPerUnit = 1 / (camera.position.distanceTo(feed.m.position) * unitPerPixel);
+        feed.m.scale.setScalar(Math.max(1, 14 / (feed.m.geometry.userData.visibleLength * pixelsPerUnit)));
         continue;
       }
-      const radius = Math.max(food.physicalRadius, 0.9 * camera.position.distanceTo(food.m.position) * unitPerPixel);
-      food.m.scale.setScalar(radius);
+      const radius = Math.max(feed.physicalRadius, 0.9 * camera.position.distanceTo(feed.m.position) * unitPerPixel);
+      feed.m.scale.setScalar(radius);
     }
   }
 
@@ -252,75 +254,75 @@ export function createTankEnvironment(options = {}) {
     return obstacles.slice();
   }
 
-  function getEdibleFoods(filter) {
-    if (!filter) return foods.slice();
-    return foods.filter(food => {
-      if (filter.kind !== undefined && food.kind !== filter.kind) return false;
-      if (filter.airborne !== undefined && food.airborne !== filter.airborne) return false;
-      if (filter.settled !== undefined && food.settled !== filter.settled) return false;
+  function getEdibleFeed(filter) {
+    if (!filter) return feeds.slice();
+    return feeds.filter(feed => {
+      if (filter.kind !== undefined && feed.kind !== filter.kind) return false;
+      if (filter.airborne !== undefined && feed.airborne !== filter.airborne) return false;
+      if (filter.settled !== undefined && feed.settled !== filter.settled) return false;
       return true;
     });
   }
 
-  function removeFood(food, reason) {
-    if (!food || !activeFoods.has(food)) return false;
-    activeFoods.delete(food);
-    const index = foods.indexOf(food);
-    if (index !== -1) foods.splice(index, 1);
-    root.remove(food.m);
-    if (food.ownsGeometry && food.m.geometry) {
-      food.m.geometry.dispose();
+  function removeFeed(feed, reason) {
+    if (!feed || !activeFeed.has(feed)) return false;
+    activeFeed.delete(feed);
+    const index = feeds.indexOf(feed);
+    if (index !== -1) feeds.splice(index, 1);
+    root.remove(feed.m);
+    if (feed.ownsGeometry && feed.m.geometry) {
+      feed.m.geometry.dispose();
     }
-    onFoodRemoved(food, reason);
+    onFeedRemoved(feed, reason);
     return true;
   }
 
-  function consumeFood(food) {
-    return removeFood(food, 'consumed');
+  function consumeFeed(feed) {
+    return removeFeed(feed, 'consumed');
   }
 
-  function clearFoods() {
-    while (foods.length > 0) {
-      removeFood(foods[0], 'cleared');
+  function clearFeed() {
+    while (feeds.length > 0) {
+      removeFeed(feeds[0], 'cleared');
     }
   }
 
-  function isFoodActive(food) {
-    return Boolean(food && activeFoods.has(food));
+  function isFeedActive(feed) {
+    return Boolean(feed && activeFeed.has(feed));
   }
 
-  function getFoodCount() {
-    return foods.length;
+  function getFeedCount() {
+    return feeds.length;
   }
 
-  function getFoodsSnapshot() {
-    return foods.map(food => ({
-      id: food.id,
-      kind: food.kind,
-      diameterMM: food.diameterMM,
-      physicalRadius: food.physicalRadius,
-      airborne: Boolean(food.airborne),
-      settled: Boolean(food.settled),
-      sinkSpeed: food.sinkSpeed,
-      age: food.age,
-      position: { x: food.m.position.x, y: food.m.position.y, z: food.m.position.z },
-      scale: { x: food.m.scale.x, y: food.m.scale.y, z: food.m.scale.z },
-      visibleLength: food.m.geometry.userData?.visibleLength ?? null,
+  function getFeedSnapshot() {
+    return feeds.map(feed => ({
+      id: feed.id,
+      kind: feed.kind,
+      diameterMM: feed.diameterMM,
+      physicalRadius: feed.physicalRadius,
+      airborne: Boolean(feed.airborne),
+      settled: Boolean(feed.settled),
+      sinkSpeed: feed.sinkSpeed,
+      age: feed.age,
+      position: { x: feed.m.position.x, y: feed.m.position.y, z: feed.m.position.z },
+      scale: { x: feed.m.scale.x, y: feed.m.scale.y, z: feed.m.scale.z },
+      visibleLength: feed.m.geometry.userData?.visibleLength ?? null,
     }));
   }
 
   return {
     getGroundY,
     getObstacles,
-    getEdibleFoods,
-    isFoodActive,
-    consumeFood,
-    getFoodCount,
-    getFoodsSnapshot,
-    spawnFood,
-    stepFoods,
-    updateFoodVisibility,
-    clearFoods,
+    getEdibleFeed,
+    isFeedActive,
+    consumeFeed,
+    getFeedCount,
+    getFeedSnapshot,
+    spawnFeed,
+    stepFeed,
+    updateFeedVisibility,
+    clearFeed,
     createBloodwormSample,
   };
 }

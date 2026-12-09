@@ -805,9 +805,16 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     waterY,
     random: rand,
     onWaterEntry: (x, z, strength) => disturb(x, z, strength),
-    onFoodRemoved: food => {
+    onFeedRemoved: feed => {
       for (const f of fishes) {
-        if (f.target === food) f.target = null;
+        if (f.target === feed) f.target = null;
+      }
+      for (const s of shrimps) {
+        if (s.routeFood === feed) {
+          s.routeFood = null;
+          s.route = [];
+          s.routeIdx = 0;
+        }
       }
     },
   });
@@ -827,7 +834,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     const feeding =
       fishes.filter(f => f.g.visible && f.target).length +
       puffers.filter(p => p.g.visible && p.target).length;
-    emitStatus(`${prefix ? prefix + ' · ' : ''}${feeding} 尾覓食 · ${tankEnvironment.getFoodCount()} 顆剩餘 · 已吃 ${eaten} 顆`);
+    emitStatus(`${prefix ? prefix + ' · ' : ''}${feeding} 尾覓食 · ${tankEnvironment.getFeedCount()} 顆剩餘 · 已吃 ${eaten} 顆`);
   }
 
   function feedAt(x, z) {
@@ -836,7 +843,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       return false;
     }
     mealId++;
-    tankEnvironment.spawnFood(x, z, feedKind);
+    tankEnvironment.spawnFeed(x, z, feedKind);
     for (const f of fishes) {
       f.mealInterest = rand();
       f.seenMeal = mealId;
@@ -847,7 +854,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   }
 
   function updateFoodVisibility(heightOverride) {
-    tankEnvironment.updateFoodVisibility(camera, heightOverride ?? viewportHeight);
+    tankEnvironment.updateFeedVisibility(camera, heightOverride ?? viewportHeight);
   }
 
   const axis = V(1, 0, 0);
@@ -866,7 +873,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     }
     let best = null;
     let bestScore = -Infinity;
-    for (const food of tankEnvironment.getEdibleFoods({ kind: 'pellet', airborne: false })) {
+    for (const food of tankEnvironment.getEdibleFeed({ kind: 'pellet', airborne: false })) {
       if (food.m.position.y < 0.55) continue;
       const distance = f.p.distanceTo(food.m.position);
       const heading = f.v.clone().normalize().dot(food.m.position.clone().sub(f.p).normalize());
@@ -1051,7 +1058,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       }
       let target = null;
       let best = 1.5;
-      for (const food of tankEnvironment.getEdibleFoods({ settled: true })) {
+      for (const food of tankEnvironment.getEdibleFeed({ settled: true })) {
         const d = p.distanceTo(food.m.position);
         if (d < best) {
           best = d;
@@ -1144,7 +1151,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       s.phase += dt * (walking ? 10 : 3);
       s.legs.forEach((leg, i) => (leg.rotation.y = Math.sin(s.phase + i * 1.5) * (walking ? 0.28 : 0.1)));
       s.antennae.forEach((a, i) => (a.rotation.y = Math.sin(time * 1.4 + s.phase * 0.1 + i) * 0.08));
-      if (target && best < 0.18 && tankEnvironment.consumeFood(target)) {
+      if (target && best < 0.18 && tankEnvironment.consumeFeed(target)) {
         s.eaten++;
         s.restUntil = time + 2;
         s.routeAt = 0;
@@ -1330,7 +1337,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     for (const p of puffers) if (p.g.visible) p.step(dt, stepContext);
     scare.strength *= Math.exp(-dt * 1.4);
 
-    tankEnvironment.stepFoods(dt, { time, flow, slosh });
+    tankEnvironment.stepFeed(dt, { time, flow, slosh });
 
     for (const f of fishes.filter(fish => fish.g.visible)) {
       f.cooldown = Math.max(0, f.cooldown - dt);
@@ -1339,7 +1346,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       if (scare.strength > 0.15 && f.p.distanceTo(scare.p) < 2) {
         f.stress = Math.max(f.stress, 0.65 * (1 - f.boldness));
       }
-      if (f.target && !tankEnvironment.isFoodActive(f.target)) f.target = null;
+      if (f.target && !tankEnvironment.isFeedActive(f.target)) f.target = null;
       if (time > f.decisionAt) {
         chooseFood(f);
         f.decisionAt = time + rng(1, 3.5);
@@ -1380,7 +1387,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         delta.copy(f.target.m.position).sub(mouth);
         const dist = delta.length();
         if (dist < 0.065 && f.cooldown === 0) {
-          if (tankEnvironment.consumeFood(f.target)) {
+          if (tankEnvironment.consumeFeed(f.target)) {
             f.target = null;
             f.eaten++;
             eaten++;
@@ -1483,7 +1490,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     for (const f of fishes) bendFish(f, 0);
     updateBubbles(dt);
     themes.update(time);
-    if (tankEnvironment.getFoodCount() && time - lastStatus > 2) {
+    if (tankEnvironment.getFeedCount() && time - lastStatus > 2) {
       updateStatus();
       lastStatus = time;
     }
@@ -1525,7 +1532,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   const fishSpecies = f => (f.blue ? 'blue' : f.redtail ? 'redtail' : 'cardinal');
 
   function applySpecies() {
-    tankEnvironment.clearFoods();
+    tankEnvironment.clearFeed();
     for (const f of fishes) {
       f.g.visible = selectedSpecies.has(fishSpecies(f));
       f.target = null;
@@ -1692,25 +1699,28 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     if (!p) throw new RangeError(`Invalid puffer index: ${pufferIndex}`);
     p.acclimation = acclimation;
     p.hunger = hunger;
-    const target = tankEnvironment.getEdibleFoods()[0];
-    if (target) {
-      target.airborne = false;
-      target.floatTime = 100;
-      target.age = 0;
-      target.vy = 0;
-      target.sinkSpeed = 0;
-      target.m.position.set(p.p.x + offset.x, p.p.y + offset.y, p.p.z + offset.z);
-    }
+    tankEnvironment.clearFeed();
+    tankEnvironment.spawnFeed(p.p.x + offset.x, p.p.z + offset.z, 'bloodworm', {
+      count: 1,
+      spread: 0,
+      y: p.p.y + offset.y,
+      airborne: false,
+      floatTime: 100,
+    });
   }
 
   function prepareCoryFeedingTest({ coryIndex = 0 } = {}) {
     const c = cories[coryIndex];
     if (!c) throw new RangeError(`Invalid cory index: ${coryIndex}`);
-    for (const food of tankEnvironment.getEdibleFoods()) {
-      food.airborne = false;
-      food.settled = true;
-      food.m.position.copy(c.g.position);
-    }
+    const count = Math.max(1, tankEnvironment.getFeedCount());
+    tankEnvironment.clearFeed();
+    tankEnvironment.spawnFeed(c.g.position.x, c.g.position.z, 'sinking', {
+      count,
+      spread: 0,
+      y: c.g.position.y,
+      airborne: false,
+      settled: true,
+    });
   }
 
   function setFishForTest(index, { hunger, cooldown, mealInterest, recheckFood = true } = {}) {
@@ -1821,7 +1831,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         fov: camera.fov,
         position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
       },
-      foods: tankEnvironment.getFoodsSnapshot(),
+      foods: tankEnvironment.getFeedSnapshot(),
       fishes: fishes.map(f => {
         const a = f.bodyGeo.attributes.position;
         let maxBendError = null;
