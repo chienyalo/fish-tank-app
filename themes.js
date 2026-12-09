@@ -1,12 +1,16 @@
 import * as T from './three.module.js';
 
-const HALLOWEEN_CLEARING_ZONES = [
+const HALLOWEEN_PUMPKINS = [
   [-2.85, 1.05, 0.78],
   [1.05, 1.55, 0.46],
   [-4.1, 2.02, 0.22],
   [-0.5, 2.03, 0.22],
   [2.0, 2.02, 0.22],
   [4.2, 1.95, 0.24],
+];
+
+const HALLOWEEN_CLEARING_ZONES = [
+  ...HALLOWEEN_PUMPKINS,
   [3.25, 1.1, 0.75],
   [-0.65, 1.25, 0.4],
 ];
@@ -57,6 +61,15 @@ function createLightingRig(scene) {
   return Object.freeze({ ambient, sun, rim, aquaFill, violetFill });
 }
 
+function addMesh(parent, geo, mat, x, y, z, receiveShadow = false) {
+  const m = new T.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  if (receiveShadow) m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
 function buildHalloweenScenery(root, groundY) {
   const group = new T.Group();
   group.visible = false;
@@ -69,20 +82,13 @@ function buildHalloweenScenery(root, groundY) {
   const glow = new T.MeshBasicMaterial({ color: 0xffc04d });
   const bone = new T.MeshStandardMaterial({ color: 0xcac0aa, roughness: 0.9 });
 
-  function addMesh(geo, mat, x, y, z) {
-    const m = new T.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    group.add(m);
-    return m;
-  }
-
   function addLimb(a, b, radius) {
     const av = new T.Vector3(...a);
     const bv = new T.Vector3(...b);
     const dir = bv.clone().sub(av);
     const mid = av.clone().add(bv).multiplyScalar(0.5);
     const m = addMesh(
+      group,
       new T.CylinderGeometry(radius * 0.45, radius, dir.length(), 7),
       dark,
       mid.x,
@@ -205,26 +211,19 @@ function buildHalloweenScenery(root, groundY) {
   }
 
   // Pumpkins
-  for (const [x, z, size] of [
-    [-2.85, 1.05, 0.78],
-    [1.05, 1.55, 0.46],
-    [-4.1, 2.02, 0.22],
-    [-0.5, 2.03, 0.22],
-    [2.0, 2.02, 0.22],
-    [4.2, 1.95, 0.24],
-  ]) {
+  for (const [x, z, size] of HALLOWEEN_PUMPKINS) {
     addCarvedPumpkin(x, z, size);
   }
 
   // Tombstones
   for (const [x, z] of [[-2.3, -1.05], [2.5, -1.05]]) {
     const y = groundY(x, z);
-    const slab = addMesh(new T.BoxGeometry(0.43, 0.57, 0.13), stone, x, y + 0.32, z);
+    const slab = addMesh(group, new T.BoxGeometry(0.43, 0.57, 0.13), stone, x, y + 0.32, z);
     slab.rotation.z = 0.12;
-    const cap = addMesh(new T.CylinderGeometry(0.215, 0.215, 0.13, 16), stone, x, y + 0.61, z);
+    const cap = addMesh(group, new T.CylinderGeometry(0.215, 0.215, 0.13, 16), stone, x, y + 0.61, z);
     cap.rotation.x = Math.PI / 2;
-    addMesh(new T.BoxGeometry(0.035, 0.24, 0.015), dark, x, y + 0.4, z + 0.076);
-    addMesh(new T.BoxGeometry(0.16, 0.035, 0.015), dark, x, y + 0.44, z + 0.076);
+    addMesh(group, new T.BoxGeometry(0.035, 0.24, 0.015), dark, x, y + 0.4, z + 0.076);
+    addMesh(group, new T.BoxGeometry(0.16, 0.035, 0.015), dark, x, y + 0.44, z + 0.076);
     obstacles.push({ p: new T.Vector3(x, y + 0.35, z), r: 0.33 });
   }
 
@@ -258,27 +257,27 @@ function buildHalloweenScenery(root, groundY) {
   for (let i = 0; i < 9; i++) {
     const x = -4.4 + i * 1.08;
     const z = -1.95;
-    addMesh(new T.BoxGeometry(0.045, 0.6, 0.045), dark, x, groundY(x, z) + 0.3, z);
+    addMesh(group, new T.BoxGeometry(0.045, 0.6, 0.045), dark, x, groundY(x, z) + 0.3, z);
     for (const railY of [0.19, 0.42]) {
-      addMesh(new T.BoxGeometry(1, 0.035, 0.035), dark, x + 0.45, groundY(x, z) + railY, z);
+      addMesh(group, new T.BoxGeometry(1, 0.035, 0.035), dark, x + 0.45, groundY(x, z) + railY, z);
     }
   }
 
   for (const x of [-3.7, 3.75]) {
     const y = groundY(x, 1.7);
-    addMesh(new T.CylinderGeometry(0.14, 0.18, 0.055, 12), stone, x, y + 0.03, 1.7);
-    addMesh(new T.CylinderGeometry(0.025, 0.025, 0.35, 8), bone, x, y + 0.22, 1.7);
-    addMesh(new T.SphereGeometry(0.045, 10, 7), glow, x, y + 0.42, 1.7);
+    addMesh(group, new T.CylinderGeometry(0.14, 0.18, 0.055, 12), stone, x, y + 0.03, 1.7);
+    addMesh(group, new T.CylinderGeometry(0.025, 0.025, 0.35, 8), bone, x, y + 0.22, 1.7);
+    addMesh(group, new T.SphereGeometry(0.045, 10, 7), glow, x, y + 0.42, 1.7);
   }
 
   for (const [x, z] of [[-1.8, 0.8], [2.4, 1.7], [-3.8, -0.3]]) {
     const y = groundY(x, z);
-    const skull = addMesh(new T.SphereGeometry(0.13, 12, 9), bone, x, y + 0.13, z);
+    const skull = addMesh(group, new T.SphereGeometry(0.13, 12, 9), bone, x, y + 0.13, z);
     skull.scale.set(1, 0.9, 0.8);
     for (const side of [-1, 1]) {
-      addMesh(new T.SphereGeometry(0.036, 8, 6), dark, x + side * 0.05, y + 0.15, z + 0.092);
+      addMesh(group, new T.SphereGeometry(0.036, 8, 6), dark, x + side * 0.05, y + 0.15, z + 0.092);
     }
-    addMesh(new T.BoxGeometry(0.12, 0.04, 0.07), bone, x, y + 0.035, z + 0.06);
+    addMesh(group, new T.BoxGeometry(0.12, 0.04, 0.07), bone, x, y + 0.035, z + 0.06);
   }
 
   for (const x of [-3.3, 3.3]) {
@@ -350,13 +349,13 @@ function buildHalloweenScenery(root, groundY) {
   const lx = -0.65;
   const lz = 1.25;
   const ly = groundY(lx, lz);
-  addMesh(new T.CylinderGeometry(0.25, 0.32, 0.15, 8), stone, lx, ly + 0.075, lz);
-  addMesh(new T.CylinderGeometry(0.2, 0.22, 0.52, 6), glow, lx, ly + 0.4, lz);
+  addMesh(group, new T.CylinderGeometry(0.25, 0.32, 0.15, 8), stone, lx, ly + 0.075, lz);
+  addMesh(group, new T.CylinderGeometry(0.2, 0.22, 0.52, 6), glow, lx, ly + 0.4, lz);
   for (let k = 0; k < 6; k++) {
     const a = (k * Math.PI) / 3;
-    addMesh(new T.BoxGeometry(0.035, 0.57, 0.035), dark, lx + Math.cos(a) * 0.205, ly + 0.4, lz + Math.sin(a) * 0.205);
+    addMesh(group, new T.BoxGeometry(0.035, 0.57, 0.035), dark, lx + Math.cos(a) * 0.205, ly + 0.4, lz + Math.sin(a) * 0.205);
   }
-  addMesh(new T.ConeGeometry(0.32, 0.28, 6), dark, lx, ly + 0.8, lz);
+  addMesh(group, new T.ConeGeometry(0.32, 0.28, 6), dark, lx, ly + 0.8, lz);
   obstacles.push({ p: new T.Vector3(lx, ly + 0.4, lz), r: 0.3 });
 
   return { group, obstacles };
@@ -374,15 +373,6 @@ function buildPrideScenery(root, groundY) {
   );
   const pearl = new T.MeshStandardMaterial({ color: 0xe8e9f4, roughness: 0.65 });
 
-  function addMesh(geo, mat, x, y, z) {
-    const m = new T.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    pride.add(m);
-    return m;
-  }
-
   // Ceramic rainbow bridge: open archway, individually bounded collision segments.
   const bridgeX = -1.65;
   const bridgeZ = 1.05;
@@ -394,7 +384,7 @@ function buildPrideScenery(root, groundY) {
       const a = (i / 48) * Math.PI;
       points.push(new T.Vector3(bridgeX + Math.cos(a) * radius, bridgeY + Math.sin(a) * radius, bridgeZ));
     }
-    addMesh(new T.TubeGeometry(new T.CatmullRomCurve3(points), 64, 0.052, 10, false), ceramic[band], 0, 0, 0);
+    addMesh(pride, new T.TubeGeometry(new T.CatmullRomCurve3(points), 64, 0.052, 10, false), ceramic[band], 0, 0, 0, true);
   }
   for (let i = 0; i <= 16; i++) {
     const a = (i / 16) * Math.PI;
@@ -407,7 +397,7 @@ function buildPrideScenery(root, groundY) {
     const x = bridgeX + side * 1.25;
     const ground = groundY(x, bridgeZ);
     const height = Math.max(0.15, bridgeY - ground + 0.08);
-    addMesh(new T.BoxGeometry(0.82, height, 0.65), pearl, x, ground + height / 2 - 0.04, bridgeZ);
+    addMesh(pride, new T.BoxGeometry(0.82, height, 0.65), pearl, x, ground + height / 2 - 0.04, bridgeZ, true);
   }
 
   // Low rainbow pebble garden follows the foreground edge, leaving the center open.
@@ -416,11 +406,13 @@ function buildPrideScenery(root, groundY) {
     const z = 1.95 + Math.sin(i * 1.8) * 0.13;
     const y = groundY(x, z);
     const pebble = addMesh(
+      pride,
       new T.SphereGeometry(0.07 + (i % 3) * 0.018, 12, 8),
       ceramic[Math.floor(i / 6)],
       x,
       y + 0.045,
-      z
+      z,
+      true
     );
     pebble.scale.set(1.3, 0.65, 1);
   }
@@ -436,8 +428,8 @@ function buildPrideScenery(root, groundY) {
       new T.Vector3(x - 0.08, y + h * 0.55, z),
       new T.Vector3(x + 0.08, y + h, z),
     ]);
-    addMesh(new T.TubeGeometry(curve, 16, 0.065, 8, false), ceramic[i], 0, 0, 0);
-    addMesh(new T.SphereGeometry(0.105, 16, 12), ceramic[i], x + 0.08, y + h, z);
+    addMesh(pride, new T.TubeGeometry(curve, 16, 0.065, 8, false), ceramic[i], 0, 0, 0, true);
+    addMesh(pride, new T.SphereGeometry(0.105, 16, 12), ceramic[i], x + 0.08, y + h, z, true);
     obstacles.push({ p: new T.Vector3(x, y + h * 0.5, z), r: h * 0.5 + 0.09 });
   }
 
@@ -460,11 +452,13 @@ function buildPrideScenery(root, groundY) {
       const offset = (j - 1) * 0.18;
       const radius = 0.205 + ((i + j * 3) % 4) * 0.012;
       const balloon = addMesh(
+        pride,
         balloonGeo,
         balloonMats[colorIndex],
         x + normal.x * offset,
         y + normal.y * offset,
-        -1.45 + (j % 2) * 0.19
+        -1.45 + (j % 2) * 0.19,
+        true
       );
       balloon.scale.set(radius, radius * 1.1, radius);
       balloon.rotation.z = -t * 0.15;
@@ -480,7 +474,7 @@ function buildPrideScenery(root, groundY) {
     const x = -4.15 + (i / 40) * 8.3;
     cordPoints.push(new T.Vector3(x, 3.94 - 0.28 * (1 - (x / 4.15) ** 2), -0.95));
   }
-  addMesh(new T.TubeGeometry(new T.CatmullRomCurve3(cordPoints), 64, 0.014, 6, false), pearl, 0, 0, 0);
+  addMesh(pride, new T.TubeGeometry(new T.CatmullRomCurve3(cordPoints), 64, 0.014, 6, false), pearl, 0, 0, 0, true);
 
   const flags = [];
   const flagMats = RAINBOW_COLORS.map(
@@ -506,25 +500,27 @@ function buildPrideScenery(root, groundY) {
       m.position.set(0, -0.07 - stripe * 0.046, 0);
       flag.add(m);
     }
-    addMesh(new T.SphereGeometry(0.035, 10, 8), flagMats[i % 6], x, y - 0.025, -0.95);
+    addMesh(pride, new T.SphereGeometry(0.035, 10, 8), flagMats[i % 6], x, y - 0.025, -0.95, true);
   }
 
   // Solid freestanding letter blocks, with open counters in P, R and D.
   let letterX = 0.65;
   const signZ = 1.92;
   const signY = groundY(2, signZ) + 0.12;
-  addMesh(new T.BoxGeometry(3.05, 0.12, 0.32), pearl, 2.05, signY - 0.06, signZ);
+  addMesh(pride, new T.BoxGeometry(3.05, 0.12, 0.32), pearl, 2.05, signY - 0.06, signZ, true);
   PRIDE_GLYPHS.forEach((glyph, index) => {
     const rows = glyph.split('/');
     for (let row = 0; row < 7; row++) {
       for (let col = 0; col < rows[row].length; col++) {
         if (rows[row][col] === '1') {
           addMesh(
+            pride,
             new T.BoxGeometry(0.098, 0.098, 0.13),
             ceramic[index],
             letterX + col * 0.098,
             signY + (6 - row) * 0.098 + 0.05,
-            signZ
+            signZ,
+            true
           );
         }
       }
@@ -543,6 +539,7 @@ function buildPrideScenery(root, groundY) {
     [-3.8, 1.75, 0xbe9af3],
   ]) {
     const m = addMesh(
+      pride,
       new T.ExtrudeGeometry(heart, {
         depth: 0.09,
         bevelEnabled: true,
@@ -554,7 +551,8 @@ function buildPrideScenery(root, groundY) {
       new T.MeshStandardMaterial({ color, roughness: 0.35 }),
       x,
       groundY(x, z) + 0.3,
-      z
+      z,
+      true
     );
     m.rotation.z = x * 0.035;
   }
@@ -632,6 +630,30 @@ export function createThemes({
   const { halloweenClearings, prideClearings } = collectPlantClearings(classicPlants);
   const zeroMatrix = new T.Matrix4().makeScale(0, 0, 0);
 
+  const themeConfigs = {
+    classic: {
+      clearings: [],
+      obstacles: classicObstacles,
+      waterTint: null,
+      rimColor: 0xbacfff,
+      violetFillColor: 0xe3edff,
+    },
+    halloween: {
+      clearings: halloweenClearings,
+      obstacles: halloweenObstacles,
+      waterTint: 0x8871bb,
+      rimColor: 0xc8b4ff,
+      violetFillColor: 0xffe0bf,
+    },
+    pride: {
+      clearings: prideClearings,
+      obstacles: prideObstacles,
+      waterTint: 0xb4ddeb,
+      rimColor: 0xd8b8ff,
+      violetFillColor: 0xe3edff,
+    },
+  };
+
   let current = 'classic';
   let night = false;
   let lightColor = 'white';
@@ -644,21 +666,54 @@ export function createThemes({
       color: lightColor,
       brightness,
       exposure,
+      intensities: {
+        ambient: ambient.intensity,
+        sun: sun.intensity,
+        rim: rim.intensity,
+        aquaFill: aquaFill.intensity,
+        violetFill: violetFill.intensity,
+      },
+      colors: {
+        ambient: ambient.color.getHex(),
+        sun: sun.color.getHex(),
+        rim: rim.color.getHex(),
+        aquaFill: aquaFill.color.getHex(),
+        violetFill: violetFill.color.getHex(),
+      },
+    };
+  }
+
+  function getScenerySnapshot({ includeGeometryChecks = false } = {}) {
+    let prideGeometryFinite = null;
+    if (includeGeometryChecks) {
+      prideGeometryFinite = true;
+      pride.traverse(o => {
+        const p = o.geometry?.attributes?.position;
+        if (p && !p.array.every(Number.isFinite)) prideGeometryFinite = false;
+      });
+    }
+    return {
+      halloweenVisible: group.visible,
+      prideVisible: pride.visible,
+      prideFlagCount: flags.length,
+      prideFlagAngles: flags.map(f => f.rotation.x),
+      prideGeometryFinite,
     };
   }
 
   function applyLighting() {
     const dim = (night ? 0.55 : 1) * brightness;
+    const themeConfig = themeConfigs[current];
     ambient.color.set(0xe1ecff);
     ambient.groundColor.set(0x65718b);
     ambient.intensity = 2.5 * dim;
     sun.color.set(0xf2f7ff);
     sun.intensity = 3.8 * dim;
-    rim.color.set(current === 'halloween' ? 0xc8b4ff : current === 'pride' ? 0xd8b8ff : 0xbacfff);
+    rim.color.set(themeConfig.rimColor);
     rim.intensity = 1.05 * dim;
     aquaFill.color.set(0xd3f4ff);
     aquaFill.intensity = 1.05 * dim;
-    violetFill.color.set(current === 'halloween' ? 0xffe0bf : 0xe3edff);
+    violetFill.color.set(themeConfig.violetFillColor);
     violetFill.intensity = 0.7 * dim;
 
     if (lightColor === 'blue') {
@@ -692,7 +747,7 @@ export function createThemes({
   }
 
   function update(elapsed) {
-    if (!pride.visible) return;
+    if (current !== 'pride') return;
     for (let i = 0; i < flags.length; i++) {
       flags[i].rotation.x = Math.sin(elapsed * 0.85 + i * 0.6) * 0.09;
       flags[i].rotation.z = Math.sin(elapsed * 0.65 + i * 0.45) * 0.035;
@@ -700,7 +755,8 @@ export function createThemes({
   }
 
   function apply(value) {
-    current = ['halloween', 'pride'].includes(value) ? value : 'classic';
+    current = Object.hasOwn(themeConfigs, value) ? value : 'classic';
+    const themeConfig = themeConfigs[current];
     group.visible = current === 'halloween';
     pride.visible = current === 'pride';
     const special = current !== 'classic';
@@ -713,7 +769,7 @@ export function createThemes({
       entry.plant.setMatrixAt(entry.i, entry.matrix);
       entry.plant.instanceMatrix.needsUpdate = true;
     }
-    for (const entry of group.visible ? halloweenClearings : pride.visible ? prideClearings : []) {
+    for (const entry of themeConfig.clearings) {
       entry.plant.setMatrixAt(entry.i, zeroMatrix);
       entry.plant.instanceMatrix.needsUpdate = true;
     }
@@ -734,9 +790,7 @@ export function createThemes({
       }
     });
 
-    tankEnvironment.setObstacles(
-      group.visible ? halloweenObstacles : pride.visible ? prideObstacles : classicObstacles
-    );
+    tankEnvironment.setObstacles(themeConfig.obstacles);
 
     for (const [m, c] of savedColors) {
       m.color.copy(c);
@@ -744,10 +798,8 @@ export function createThemes({
     if (waterBaseColor) {
       waterMaterial.color.copy(waterBaseColor);
     }
-    if (group.visible) {
-      waterMaterial.color.set(0x8871bb);
-    } else if (pride.visible) {
-      waterMaterial.color.set(0xb4ddeb);
+    if (themeConfig.waterTint !== null && waterMaterial?.color) {
+      waterMaterial.color.set(themeConfig.waterTint);
     }
 
     applyLighting();
@@ -759,9 +811,7 @@ export function createThemes({
     update,
     setLighting,
     getLightingState,
-    lights,
-    group,
-    pride,
+    getScenerySnapshot,
     get current() {
       return current;
     },

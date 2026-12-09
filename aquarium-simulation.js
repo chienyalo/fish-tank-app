@@ -1733,23 +1733,13 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       waveEnergy += heights[i] * heights[i] + velocity[i] * velocity[i];
     }
 
-    const prideFlags = themes.pride.children.filter(o => o.name === 'pride-flag');
-    let prideGeometryFinite = null;
-    if (includeGeometryChecks) {
-      prideGeometryFinite = true;
-      themes.pride.traverse(o => {
-        const p = o.geometry?.attributes?.position;
-        if (p && !p.array.every(Number.isFinite)) prideGeometryFinite = false;
-      });
-    }
-
     const groupSelectStates = {};
     for (const [groupKey, keys] of Object.entries(residentGroups)) {
       groupSelectStates[groupKey] = computeSelectState(keys);
     }
 
     const lightingState = themes.getLightingState();
-    const { ambient, sun, rim, aquaFill, violetFill } = themes.lights;
+    const sceneryState = themes.getScenerySnapshot({ includeGeometryChecks });
     const activeObstacles = tankEnvironment.getObstacles();
 
     return {
@@ -1778,12 +1768,12 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         color: lightingState.color,
         brightness: lightingState.brightness,
         exposure: lightingState.exposure,
-        ambientIntensity: ambient.intensity,
-        sunIntensity: sun.intensity,
-        rimIntensity: rim.intensity,
-        aquaFillIntensity: aquaFill.intensity,
-        violetFillIntensity: violetFill.intensity,
-        sunColor: sun.color.getHex(),
+        ambientIntensity: lightingState.intensities.ambient,
+        sunIntensity: lightingState.intensities.sun,
+        rimIntensity: lightingState.intensities.rim,
+        aquaFillIntensity: lightingState.intensities.aquaFill,
+        violetFillIntensity: lightingState.intensities.violetFill,
+        sunColor: lightingState.colors.sun,
       },
       water: {
         y: waterY,
@@ -1908,11 +1898,11 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         })),
       },
       scenery: {
-        halloweenVisible: themes.group.visible,
-        prideVisible: themes.pride.visible,
-        prideFlagCount: prideFlags.length,
-        prideFlagAngles: prideFlags.map(f => f.rotation.x),
-        prideGeometryFinite,
+        halloweenVisible: sceneryState.halloweenVisible,
+        prideVisible: sceneryState.prideVisible,
+        prideFlagCount: sceneryState.prideFlagCount,
+        prideFlagAngles: sceneryState.prideFlagAngles,
+        prideGeometryFinite: sceneryState.prideGeometryFinite,
         landscapeRockCount: landscapeRocks.length,
         landscapeRocksVisible: landscapeRocks.every(o => o.visible),
         landscapeRocksAttached: landscapeRocks.every(o => o.parent === root),
