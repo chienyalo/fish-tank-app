@@ -1,5 +1,5 @@
 import * as T from './three.module.js';
-export function createGlassCatfish({root,obstacles,terrainHeight,foods,index,peers,onEat,random=Math.random}){
+export function createGlassCatfish({root,tankEnvironment,index=0,peers=[],onEat=()=>{},random=Math.random}){
  const g=new T.Group(),size=index?.9:1.06;g.scale.setScalar(size);root.add(g);
  const skin=new T.MeshStandardMaterial({color:0xd9e8ee,transparent:true,opacity:.07,roughness:.12,metalness:.05,depthWrite:false,side:T.DoubleSide}),silver=new T.MeshStandardMaterial({color:0xc8d5cd,roughness:.32,metalness:.45}),dark=new T.MeshStandardMaterial({color:0x162629}),finMat=skin.clone();finMat.opacity=.10;
  const verts=[],inds=[],rings=16,sections=32;for(let i=0;i<=sections;i++){const t=i/sections,x=.29-t*.95,r=Math.sin(Math.PI*(.10+t*.89));for(let j=0;j<=rings;j++){const a=j/rings*Math.PI*2;verts.push(x,Math.cos(a)*(.105*r*(1-t*.65))-.035*Math.sin(t*Math.PI),Math.sin(a)*.033*r*(1-t*.6));}if(i<sections)for(let j=0;j<rings;j++){const n=i*(rings+1)+j;inds.push(n,n+1,n+rings+1,n+1,n+rings+2,n+rings+1);}}
@@ -10,12 +10,13 @@ export function createGlassCatfish({root,obstacles,terrainHeight,foods,index,pee
  const shape=new T.Shape();shape.moveTo(.07,-.08);shape.lineTo(-.59,-.027);shape.lineTo(-.53,-.16);shape.quadraticCurveTo(-.15,-.20,.07,-.08);const anal=new T.Mesh(new T.ShapeGeometry(shape),finMat);g.add(anal);
  const tailShape=new T.Shape();tailShape.moveTo(0,0);tailShape.lineTo(-.18,.15);tailShape.lineTo(-.13,0);tailShape.lineTo(-.18,-.15);tailShape.closePath();const tail=new T.Mesh(new T.ShapeGeometry(tailShape),finMat);tail.position.x=-.65;g.add(tail);
  g.position.set(index?.7:-.7,2.9+index*.25,.8+index*.4);let clock=index*2,heading=0,target=null,decision=0,cooldown=0,hunger=.7;const state={g,eaten:0,step};
- function step(dt,scare={strength:0}){clock+=dt;cooldown=Math.max(0,cooldown-dt);hunger=Math.min(1,hunger+dt*.001);if(target&&!foods.includes(target))target=null;if(clock>decision){decision=clock+1.4+random();if(cooldown===0&&hunger>.25)target=foods.find(f=>f.kind==='pellet'&&!f.airborne&&f.m.position.y>1&&f.m.position.y<4.5&&g.position.distanceTo(f.m.position)<1.8)||null;}
+ function step(dt,{time=0,scare=null}={}){clock+=dt;cooldown=Math.max(0,cooldown-dt);hunger=Math.min(1,hunger+dt*.001);if(target&&!tankEnvironment.isFoodActive(target))target=null;if(clock>decision){decision=clock+1.4+random();if(cooldown===0&&hunger>.25)target=tankEnvironment.getEdibleFoods({kind:'pellet',airborne:false}).find(f=>f.m.position.y>1&&f.m.position.y<4.5&&g.position.distanceTo(f.m.position)<1.8)||null;}
  let goal=new T.Vector3(Math.sin(clock*.10)*1.7+(index-.5)*.7,2.9+index*.2+Math.sin(clock*.28)*.08,.8+index*.5);if(target)goal.copy(target.m.position);const delta=goal.sub(g.position);for(const other of peers){if(other===state||!other.g.visible)continue;const d=g.position.distanceTo(other.g.position);if(d<.8&&d>.001)delta.add(g.position.clone().sub(other.g.position).multiplyScalar((.8-d)*3));}
- if(scare.strength>.2&&(scare.global||g.position.distanceTo(scare.p)<2.5))delta.add(g.position.clone().sub(scare.p).multiplyScalar(2));
+ if(scare&&scare.strength>.2&&scare.p&&(scare.global||g.position.distanceTo(scare.p)<2.5))delta.add(g.position.clone().sub(scare.p).multiplyScalar(2));
+ const obstacles=tankEnvironment.getObstacles();
  for(const o of obstacles){const diff=g.position.clone().sub(o.p),d=diff.length();if(d<o.r+.6&&d>.001)delta.addScaledVector(diff,(o.r+.6-d)*5/d);}
  if(delta.length()>.09){const desired=Math.atan2(-delta.z,delta.x),a=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));heading+=T.MathUtils.clamp(a,-dt*.65,dt*.65);const speed=target?.25:.09;const next=g.position.clone().add(new T.Vector3(Math.cos(heading),T.MathUtils.clamp(delta.y,-.3,.3),-Math.sin(heading)).multiplyScalar(dt*speed));if(obstacles.every(o=>next.distanceTo(o.p)>o.r+.12))g.position.copy(next);}
- g.position.x=T.MathUtils.clamp(g.position.x,-4.2,4.2);g.position.z=T.MathUtils.clamp(g.position.z,-1.9,1.9);g.position.y=T.MathUtils.clamp(g.position.y,Math.max(1.2,terrainHeight(g.position.x,g.position.z)+.5),4.7);g.rotation.y=heading;tail.rotation.y=Math.sin(clock*5)*.10;anal.rotation.x=Math.sin(clock*4)*.045;
- if(target&&g.position.distanceTo(target.m.position)<.18){root.remove(target.m);foods.splice(foods.indexOf(target),1);state.eaten++;onEat();hunger-=.23;cooldown=4+index;target=null;}
+ g.position.x=T.MathUtils.clamp(g.position.x,-4.2,4.2);g.position.z=T.MathUtils.clamp(g.position.z,-1.9,1.9);g.position.y=T.MathUtils.clamp(g.position.y,Math.max(1.2,tankEnvironment.getGroundY(g.position.x,g.position.z)+.5),4.7);g.rotation.y=heading;tail.rotation.y=Math.sin(clock*5)*.10;anal.rotation.x=Math.sin(clock*4)*.045;
+ if(target&&g.position.distanceTo(target.m.position)<.18){const eatenTarget=target;target=null;if(tankEnvironment.consumeFood(eatenTarget)){state.eaten++;onEat();hunger-=.23;cooldown=4+index;}}
  }return state;
 }

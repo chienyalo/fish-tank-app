@@ -1,6 +1,6 @@
 import * as T from './three.module.js';
 // Display behaviour parameters, not measured biological timings.
-export function createCory({root,terrainHeight,obstacles,foods,peers,index,random=Math.random,onEat}){
+export function createCory({root,tankEnvironment,peers=[],index=0,random=Math.random,onEat=()=>{}}){
  const g=new T.Group();g.visible=false;g.scale.setScalar(.88+index*.035);root.add(g);
  const cream=new T.MeshStandardMaterial({color:0xd8d5bf,roughness:.65}),black=new T.MeshStandardMaterial({color:0x292b2a,roughness:.48}),fin=new T.MeshStandardMaterial({color:0xc4c8bc,transparent:true,opacity:.5,side:T.DoubleSide,depthWrite:false});
  function ell(m,x,y,z,a,b,c){const o=new T.Mesh(new T.SphereGeometry(1,18,12),m);o.position.set(x,y,z);o.scale.set(a,b,c);g.add(o);return o;}
@@ -17,15 +17,15 @@ export function createCory({root,terrainHeight,obstacles,foods,peers,index,rando
  for(let j=0;j<10;j++){const t=j/9;const ray=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-.35,.12,.001),new T.Vector3(-.505+.02*Math.sin(t*Math.PI),-.005+t*.28,.001)]),new T.LineBasicMaterial({color:0xdad7c4,transparent:true,opacity:.65}));tail.add(ray);}
  const fins=[];for(const side of [-1,1]){const o=ell(fin,.12,.055,side*.13,.11,.009,.075);o.rotation.y=side*.45;fins.push(o);}
  const p=g.position;p.set(-2.7+index*.9,0,1.65);let heading=random()*6.28,goal=p.clone(),decision=0,rest=0,cooldown=0,phase=random()*6.28;const state={g,eaten:0,step};
- function step(dt,time,scare){cooldown=Math.max(0,cooldown-dt);let target=null,nearest=2.3;
- for(const f of foods){if(f.kind!=='sinking'||!f.settled)continue;const d=p.distanceTo(f.m.position);if(d<nearest){nearest=d;target=f;}}
+ function step(dt,{time=0,scare=null}={}){cooldown=Math.max(0,cooldown-dt);let target=null,nearest=2.3;
+ for(const f of tankEnvironment.getEdibleFoods({kind:'sinking',settled:true})){const d=p.distanceTo(f.m.position);if(d<nearest){nearest=d;target=f;}}
  if(time>decision){goal.set((random()-.5)*8,0,1.15+random()*.9);if(random()<.45&&peers.length>1){const other=peers[Math.floor(random()*peers.length)];goal.copy(other.g.position);goal.x+=(random()-.5)*1.1;goal.z+=(random()-.5)*.6;}decision=time+3+random()*5;rest=time+random()*1.8;}
  if(target)goal.copy(target.m.position);let dx=goal.x-p.x,dz=goal.z-p.z;
- for(const ob of obstacles){const d=Math.hypot(p.x-ob.p.x,p.z-ob.p.z);if(d<ob.r+.28&&Math.abs(ob.p.y-terrainHeight(p.x,p.z))<ob.r+.2){dx+=(p.x-ob.p.x)*4;dz+=(p.z-ob.p.z)*4;}}
+ for(const ob of tankEnvironment.getObstacles()){const d=Math.hypot(p.x-ob.p.x,p.z-ob.p.z);if(d<ob.r+.28&&Math.abs(ob.p.y-tankEnvironment.getGroundY(p.x,p.z))<ob.r+.2){dx+=(p.x-ob.p.x)*4;dz+=(p.z-ob.p.z)*4;}}
  for(const other of peers){if(other===state)continue;const q=other.g.position,d=p.distanceTo(q);if(d<.6){dx+=(p.x-q.x)*2;dz+=(p.z-q.z)*2;}}
- const frightened=scare.strength>.2&&p.distanceTo(scare.p)<2;if(frightened){dx=p.x-scare.p.x;dz=p.z-scare.p.z;}
+ const frightened=Boolean(scare&&scare.strength>.2&&scare.p&&p.distanceTo(scare.p)<2);if(frightened){dx=p.x-scare.p.x;dz=p.z-scare.p.z;}
  const angle=Math.atan2(-dz,dx),turn=Math.atan2(Math.sin(angle-heading),Math.cos(angle-heading));heading+=T.MathUtils.clamp(turn,-dt*1.8,dt*1.8);const moving=frightened||target||time>rest&&Math.hypot(dx,dz)>.18,speed=frightened?.65:target?.24:.14;
- if(moving){p.x=T.MathUtils.clamp(p.x+Math.cos(heading)*speed*dt,-4.3,4.3);p.z=T.MathUtils.clamp(p.z-Math.sin(heading)*speed*dt,-2,2.05);}p.y=terrainHeight(p.x,p.z)+.018;g.rotation.set(0,heading,target&&nearest<.45?-.12:0);phase+=dt*(moving?11:3);tail.rotation.y=Math.sin(phase)*(moving?.16:.04);fins.forEach((f,i)=>f.rotation.x=Math.sin(phase+i)*.13);
- if(target&&nearest<.36&&cooldown===0){root.remove(target.m);foods.splice(foods.indexOf(target),1);state.eaten++;cooldown=3+random()*4;rest=time+2;onEat();}
+ if(moving){p.x=T.MathUtils.clamp(p.x+Math.cos(heading)*speed*dt,-4.3,4.3);p.z=T.MathUtils.clamp(p.z-Math.sin(heading)*speed*dt,-2,2.05);}p.y=tankEnvironment.getGroundY(p.x,p.z)+.018;g.rotation.set(0,heading,target&&nearest<.45?-.12:0);phase+=dt*(moving?11:3);tail.rotation.y=Math.sin(phase)*(moving?.16:.04);fins.forEach((f,i)=>f.rotation.x=Math.sin(phase+i)*.13);
+ if(target&&nearest<.36&&cooldown===0&&tankEnvironment.consumeFood(target)){state.eaten++;cooldown=3+random()*4;rest=time+2;onEat();}
  }return state;
 }

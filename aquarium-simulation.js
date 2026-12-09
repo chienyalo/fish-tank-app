@@ -858,7 +858,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   function updateStatus(prefix = '') {
     const feeding =
       fishes.filter(f => f.g.visible && f.target).length +
-      puffers.filter(p => p.g.visible && p.stateData.target).length;
+      puffers.filter(p => p.g.visible && p.target).length;
     emitStatus(`${prefix ? prefix + ' · ' : ''}${feeding} 尾覓食 · ${foods.length} 顆剩餘 · 已吃 ${eaten} 顆`);
   }
 
@@ -1244,15 +1244,37 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     }
   }
 
+  // Tank Environment seam for standalone Resident modules (Ticket 03 consolidates inline food pipeline)
+  const tankEnvironment = {
+    getGroundY: (x, z) => terrainHeight(x, z),
+    getObstacles: () => obstacles.slice(),
+    getEdibleFoods: filter => {
+      if (!filter) return foods.slice();
+      return foods.filter(food => {
+        if (filter.kind !== undefined && food.kind !== filter.kind) return false;
+        if (filter.airborne !== undefined && food.airborne !== filter.airborne) return false;
+        if (filter.settled !== undefined && food.settled !== filter.settled) return false;
+        return true;
+      });
+    },
+    isFoodActive: food => Boolean(food && foods.includes(food)),
+    consumeFood: food => {
+      const idx = foods.indexOf(food);
+      if (idx === -1) return false;
+      foods.splice(idx, 1);
+      root.remove(food.m);
+      if (food.kind === 'bloodworm' && food.m.geometry) food.m.geometry.dispose();
+      return true;
+    },
+  };
+
   // Other resident species
   const glassCats = [];
   for (let index = 0; index < 2; index++) {
     glassCats.push(
       createGlassCatfish({
         root,
-        obstacles,
-        terrainHeight,
-        foods,
+        tankEnvironment,
         index,
         peers: glassCats,
         random: rand,
@@ -1266,9 +1288,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   const loaches = Array.from({ length: 3 }, (_, index) =>
     createLoach({
       root,
-      obstacles,
-      terrainHeight,
-      foods,
+      tankEnvironment,
       index,
       random: rand,
       onEat: () => {
@@ -1282,9 +1302,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     cories.push(
       createCory({
         root,
-        terrainHeight,
-        obstacles,
-        foods,
+        tankEnvironment,
         peers: cories,
         index: i,
         random: rand,
@@ -1300,9 +1318,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     puffers.push(
       createPuffer({
         root,
-        obstacles,
-        terrainHeight,
-        foods,
+        tankEnvironment,
         random: rand,
         createCanvas: makeCanvas,
         index,
@@ -1421,12 +1437,13 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     uniforms.time.value = time;
     uniforms.flow.value = flow;
     waterStep(dt);
-    if (reefMode) reef.step(dt, scare);
+    const stepContext = { time, scare };
+    if (reefMode) reef.step(dt, stepContext);
     updateShrimps(dt);
-    for (const c of cories) if (c.g.visible) c.step(dt, time, scare);
-    for (const l of loaches) if (l.g.visible) l.step(dt, scare);
-    for (const c of glassCats) if (c.g.visible) c.step(dt, scare);
-    for (const p of puffers) if (p.g.visible) p.step(dt, scare);
+    for (const c of cories) if (c.g.visible) c.step(dt, stepContext);
+    for (const l of loaches) if (l.g.visible) l.step(dt, stepContext);
+    for (const c of glassCats) if (c.g.visible) c.step(dt, stepContext);
+    for (const p of puffers) if (p.g.visible) p.step(dt, stepContext);
     scare.strength *= Math.exp(-dt * 1.4);
 
     for (const food of foods) {
@@ -1666,7 +1683,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   });
   const reef = createReef({
     root,
-    foods,
+    tankEnvironment,
     onEat: () => {
       eaten++;
       updateStatus('小丑魚進食');
@@ -1703,7 +1720,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     for (const l of loaches) l.g.visible = selectedSpecies.has('loach');
     for (const p of puffers) {
       p.g.visible = selectedSpecies.has('puffer');
-      p.stateData.target = null;
+      p.target = null;
     }
     const allowed = new Set();
     if (selectedSpecies.has('reef')) allowed.add('pellet');
@@ -1855,8 +1872,8 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   function preparePufferFeedingTest({ pufferIndex = 0, hunger = 0.9, acclimation = 0, offset = { x: 0.28, y: 0, z: 0 } } = {}) {
     const p = puffers[pufferIndex];
     if (!p) throw new RangeError(`Invalid puffer index: ${pufferIndex}`);
-    p.stateData.acclimation = acclimation;
-    p.stateData.hunger = hunger;
+    p.acclimation = acclimation;
+    p.hunger = hunger;
     const target = foods[0];
     if (target) {
       target.airborne = false;
@@ -1922,7 +1939,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     const tankConfiguration = reefMode ? 'reef' : selectedSpecies.has('puffer') ? 'puffer' : 'community';
     const feedingCount =
       fishes.filter(f => f.g.visible && f.target).length +
-      puffers.filter(p => p.g.visible && p.stateData.target).length;
+      puffers.filter(p => p.g.visible && p.target).length;
 
     let waveEnergy = 0;
     for (let i = 0; i < heights.length; i++) {
@@ -2063,11 +2080,11 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         scale: p.g.scale.x,
         visible: p.g.visible,
         position: { x: p.p.x, y: p.p.y, z: p.p.z },
-        state: p.stateData.state,
-        hunger: p.stateData.hunger,
-        eaten: p.stateData.eaten,
-        acclimation: p.stateData.acclimation,
-        hasTarget: Boolean(p.stateData.target),
+        state: p.state,
+        hunger: p.hunger,
+        eaten: p.eaten,
+        acclimation: p.acclimation,
+        hasTarget: Boolean(p.target),
       })),
       cories: cories.map((c, index) => ({
         index,
