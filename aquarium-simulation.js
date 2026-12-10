@@ -1540,23 +1540,20 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   }
 
   function toggleSpecies(key, checked) {
-    if (key !== 'puffer' && tankConfig.getState().fixedResidents) return getSnapshot();
     const state = tankConfig.toggleSpecies(key, checked, { currentTheme: themes.current });
-    applyConfigurationState(state);
+    if (state.changed) applyConfigurationState(state);
     return getSnapshot();
   }
 
   function selectResidentGroup(keys, checked) {
-    if (tankConfig.getState().fixedResidents) return getSnapshot();
     const state = tankConfig.selectGroup(keys, checked);
-    applyConfigurationState(state);
+    if (state.changed) applyConfigurationState(state);
     return getSnapshot();
   }
 
   function selectAllResidents(checked) {
-    if (tankConfig.getState().fixedResidents) return getSnapshot();
     const state = tankConfig.selectAll(checked);
-    applyConfigurationState(state);
+    if (state.changed) applyConfigurationState(state);
     return getSnapshot();
   }
 
