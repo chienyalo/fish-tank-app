@@ -5,6 +5,7 @@ import { planShrimpRoute, shrimpBlocked, safeShrimpPosition } from './shrimp-nav
 import { createCory } from './cory.js';
 import { createPuffer } from './puffer.js';
 import { createTankEnvironment } from './tank-environment.js';
+import { createTankConfiguration } from './tank-configuration.js';
 import { createThemes } from './themes.js';
 import * as T from './three.module.js';
 import {
@@ -772,10 +773,6 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   }
   for (let i = 0; i < 30; i++) if (i < 12 || i >= 18) makeFish(i);
 
-  let residents = 'community';
-  let feedKind = 'pellet';
-  let reefMode = false;
-  let savedFreshTheme = 'classic';
   let eaten = 0;
   let mealId = 0;
   let lastStatus = 0;
@@ -825,7 +822,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       return false;
     }
     mealId++;
-    tankEnvironment.spawnFeed(x, z, feedKind);
+    tankEnvironment.spawnFeed(x, z, tankConfig.getState().feedKind);
     for (const f of fishes) {
       f.mealInterest = rand();
       f.seenMeal = mealId;
@@ -1313,7 +1310,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     uniforms.flow.value = flow;
     waterStep(dt);
     const stepContext = { time, scare };
-    if (reefMode) reef.step(dt, stepContext);
+    if (tankConfig.getState().reefMode) reef.step(dt, stepContext);
     updateShrimps(dt);
     for (const c of cories) if (c.g.visible) c.step(dt, stepContext);
     for (const l of loaches) if (l.g.visible) l.step(dt, stepContext);
@@ -1502,112 +1499,74 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   });
 
   // Tank Configuration & Resident Selection
-  const communitySpecies = ['blue', 'redtail', 'cardinal', 'gold', 'blueShrimp', 'crystal', 'glassCat'];
-  const allCommunitySpecies = [...communitySpecies, 'cory', 'loach'];
-  const residentGroups = {
-    'blue,redtail,cardinal': ['blue', 'redtail', 'cardinal'],
-    'gold,blueShrimp,crystal': ['gold', 'blueShrimp', 'crystal'],
-  };
-  let selectedSpecies = new Set(allCommunitySpecies);
-  let savedCommunity = new Set(allCommunitySpecies);
-  let allowedFoodTypes = new Set(['pellet', 'sinking']);
+  const tankConfig = createTankConfiguration({ initialTheme: themes.current });
   const fishSpecies = f => (f.blue ? 'blue' : f.redtail ? 'redtail' : 'cardinal');
 
-  function applySpecies() {
-    tankEnvironment.clearFeed();
-    for (const f of fishes) {
-      f.g.visible = selectedSpecies.has(fishSpecies(f));
-      f.target = null;
+  function applyConfigurationState(state) {
+    if (state.themeToApply) {
+      themes.apply(state.themeToApply);
     }
-    for (const s of shrimps) {
-      s.g.visible = selectedSpecies.has(['gold', 'blueShrimp', 'crystal'][s.kind]);
-    }
-    for (const c of glassCats) c.g.visible = selectedSpecies.has('glassCat');
-    for (const c of cories) c.g.visible = selectedSpecies.has('cory');
-    for (const l of loaches) l.g.visible = selectedSpecies.has('loach');
-    for (const p of puffers) {
-      p.g.visible = selectedSpecies.has('puffer');
-      p.target = null;
-    }
-    const allowed = new Set();
-    if (selectedSpecies.has('reef')) allowed.add('pellet');
-    if ([...selectedSpecies].some(k => communitySpecies.includes(k))) allowed.add('pellet');
-    if (selectedSpecies.has('cory') || selectedSpecies.has('loach')) allowed.add('sinking');
-    if (selectedSpecies.has('puffer')) allowed.add('bloodworm');
-    allowedFoodTypes = allowed;
-    if (!allowed.has(feedKind)) feedKind = [...allowed][0] || 'pellet';
-    residents = selectedSpecies.size === 1 && selectedSpecies.has('puffer') ? 'puffer' : 'community';
-    emitStatus(selectedSpecies.size ? '居民已更新' : '勾選居民，開始佈置');
-  }
-
-  function setTankConfiguration(config) {
-    if (!selectedSpecies.has('puffer') && !reefMode) savedCommunity = new Set(selectedSpecies);
-    const wasReef = reefMode;
-    reefMode = config === 'reef';
-    if (reefMode && !wasReef) {
-      savedFreshTheme = themes.current;
-      themes.apply('classic');
-    }
-    if (!reefMode && wasReef) {
-      themes.apply(savedFreshTheme);
-    }
-    reef.group.visible = reefMode;
-    terrainMesh.visible = !reefMode;
-    pebble.visible = !reefMode;
-    soilWall.visible = !reefMode;
-    if (reefMode) {
+    reef.group.visible = state.reefMode;
+    terrainMesh.visible = !state.reefMode;
+    pebble.visible = !state.reefMode;
+    soilWall.visible = !state.reefMode;
+    if (state.reefMode) {
       for (const o of classicDecor) o.visible = false;
       for (const p of classicPlants) p.visible = false;
       for (const r of landscapeRocks) r.visible = false;
     }
-    selectedSpecies =
-      config === 'reef'
-        ? new Set(['reef'])
-        : config === 'puffer'
-        ? new Set(['puffer'])
-        : config === 'cory'
-        ? new Set(allCommunitySpecies)
-        : new Set(savedCommunity);
-    feedKind = config === 'puffer' ? 'bloodworm' : config === 'cory' ? 'sinking' : 'pellet';
-    applySpecies();
+    tankEnvironment.clearFeed();
+    for (const f of fishes) {
+      f.g.visible = tankConfig.isSpeciesSelected(fishSpecies(f));
+      f.target = null;
+    }
+    for (const s of shrimps) {
+      s.g.visible = tankConfig.isSpeciesSelected(['gold', 'blueShrimp', 'crystal'][s.kind]);
+    }
+    for (const c of glassCats) c.g.visible = tankConfig.isSpeciesSelected('glassCat');
+    for (const c of cories) c.g.visible = tankConfig.isSpeciesSelected('cory');
+    for (const l of loaches) l.g.visible = tankConfig.isSpeciesSelected('loach');
+    for (const p of puffers) {
+      p.g.visible = tankConfig.isSpeciesSelected('puffer');
+      p.target = null;
+    }
+    emitStatus(state.statusMessage);
+  }
+
+  function setTankConfiguration(config) {
+    const state = tankConfig.setConfiguration(config, { currentTheme: themes.current });
+    applyConfigurationState(state);
     return getSnapshot();
   }
 
   function toggleSpecies(key, checked) {
-    if (key === 'puffer') {
-      return setTankConfiguration(checked ? 'puffer' : 'community');
-    }
-    if (selectedSpecies.has('puffer') || reefMode) return getSnapshot();
-    if (checked) selectedSpecies.add(key);
-    else selectedSpecies.delete(key);
-    savedCommunity = new Set(selectedSpecies);
-    applySpecies();
+    if (key !== 'puffer' && tankConfig.getState().fixedResidents) return getSnapshot();
+    const state = tankConfig.toggleSpecies(key, checked, { currentTheme: themes.current });
+    applyConfigurationState(state);
     return getSnapshot();
   }
 
   function selectResidentGroup(keys, checked) {
-    if (selectedSpecies.has('puffer') || reefMode) return getSnapshot();
-    for (const key of keys) {
-      if (checked) selectedSpecies.add(key);
-      else selectedSpecies.delete(key);
-    }
-    savedCommunity = new Set(selectedSpecies);
-    applySpecies();
+    if (tankConfig.getState().fixedResidents) return getSnapshot();
+    const state = tankConfig.selectGroup(keys, checked);
+    applyConfigurationState(state);
     return getSnapshot();
   }
 
   function selectAllResidents(checked) {
-    return selectResidentGroup(allCommunitySpecies, checked);
+    if (tankConfig.getState().fixedResidents) return getSnapshot();
+    const state = tankConfig.selectAll(checked);
+    applyConfigurationState(state);
+    return getSnapshot();
   }
 
   function setTheme(name) {
-    if (reefMode) return themes.current;
+    if (tankConfig.getState().reefMode) return themes.current;
     return themes.apply(name);
   }
 
   function setFoodType(kind) {
-    feedKind = ['bloodworm', 'sinking'].includes(kind) ? kind : 'pellet';
-    return feedKind;
+    return tankConfig.setFeedKind(kind);
   }
 
   function setPaused(nextPaused) {
@@ -1705,25 +1664,16 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     return tankEnvironment.createBloodwormSample();
   }
 
-  function computeSelectState(keys) {
-    const n = keys.filter(k => selectedSpecies.has(k)).length;
-    return {
-      checked: n === keys.length,
-      indeterminate: n > 0 && n < keys.length,
-    };
-  }
-
   function getSnapshot({ includeGeometryChecks = false } = {}) {
+    const configState = tankConfig.getState();
     const fishCount =
-      (reefMode ? 2 : 0) +
+      (configState.reefMode ? 2 : 0) +
       glassCats.filter(c => c.g.visible).length +
       loaches.filter(l => l.g.visible).length +
       fishes.filter(f => f.g.visible).length +
       cories.filter(c => c.g.visible).length +
       puffers.filter(p => p.g.visible).length;
     const shrimpCount = shrimps.filter(s => s.g.visible).length;
-    const fixedResidents = selectedSpecies.has('puffer') || reefMode;
-    const tankConfiguration = reefMode ? 'reef' : selectedSpecies.has('puffer') ? 'puffer' : 'community';
     const feedingCount =
       fishes.filter(f => f.g.visible && f.target).length +
       puffers.filter(p => p.g.visible && p.target).length;
@@ -1731,11 +1681,6 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     let waveEnergy = 0;
     for (let i = 0; i < heights.length; i++) {
       waveEnergy += heights[i] * heights[i] + velocity[i] * velocity[i];
-    }
-
-    const groupSelectStates = {};
-    for (const [groupKey, keys] of Object.entries(residentGroups)) {
-      groupSelectStates[groupKey] = computeSelectState(keys);
     }
 
     const lightingState = themes.getLightingState();
@@ -1748,21 +1693,21 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       autoOrbit,
       flow,
       theme: themes.current,
-      tankConfiguration,
-      residents: reefMode ? 'reef' : residents,
-      reefMode,
-      selectedSpecies: [...selectedSpecies],
-      allowedFoodTypes: [...allowedFoodTypes],
-      foodType: feedKind,
+      tankConfiguration: configState.tankConfiguration,
+      residents: configState.residents,
+      reefMode: configState.reefMode,
+      selectedSpecies: configState.selectedSpecies,
+      allowedFoodTypes: configState.allowedFeedKinds,
+      foodType: configState.feedKind,
       fishCount,
       shrimpCount,
       eaten,
       feedingCount,
-      fixedResidents,
-      fixedResidentsLabel: reefMode ? '居民 · 小丑魚 2 尾 · 珊瑚' : '居民 · 巧克力娃娃 4 尾',
-      residentSummary: selectedSpecies.has('puffer') ? '居民 · 巧克力娃娃 4 尾' : `居民 · 已選 ${selectedSpecies.size} 種`,
-      selectAllState: computeSelectState(allCommunitySpecies),
-      groupSelectStates,
+      fixedResidents: configState.fixedResidents,
+      fixedResidentsLabel: configState.fixedResidentsLabel,
+      residentSummary: configState.residentSummary,
+      selectAllState: configState.selectAllState,
+      groupSelectStates: configState.groupSelectStates,
       lighting: {
         night: lightingState.night,
         color: lightingState.color,
