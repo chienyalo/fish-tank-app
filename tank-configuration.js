@@ -98,15 +98,19 @@ export function createTankConfiguration(options = {}) {
     if (!reefMode && wasReef) {
       themeToApply = savedFreshTheme;
     }
-    selectedSpecies =
-      config === 'reef'
-        ? new Set(['reef'])
-        : config === 'puffer'
-        ? new Set(['puffer'])
-        : config === 'cory'
-        ? new Set(ALL_COMMUNITY_SPECIES)
-        : new Set(savedCommunity);
-    feedKind = config === 'puffer' ? 'bloodworm' : config === 'cory' ? 'sinking' : 'pellet';
+    if (config === 'reef') {
+      selectedSpecies = new Set(['reef']);
+      feedKind = 'pellet';
+    } else if (config === 'puffer') {
+      selectedSpecies = new Set(['puffer']);
+      feedKind = 'bloodworm';
+    } else if (config === 'cory') {
+      selectedSpecies = new Set(ALL_COMMUNITY_SPECIES);
+      feedKind = 'sinking';
+    } else {
+      selectedSpecies = new Set(savedCommunity);
+      feedKind = 'pellet';
+    }
     syncDerivedState();
     return buildState(themeToApply, true);
   }
@@ -115,12 +119,7 @@ export function createTankConfiguration(options = {}) {
     if (key === 'puffer') {
       return setConfiguration(checked ? 'puffer' : 'community', { currentTheme });
     }
-    if (isFixedResidents()) return buildState(null, false);
-    if (checked) selectedSpecies.add(key);
-    else selectedSpecies.delete(key);
-    savedCommunity = new Set(selectedSpecies);
-    syncDerivedState();
-    return buildState(null, true);
+    return selectGroup([key], checked);
   }
 
   function selectGroup(keys, checked) {
@@ -151,6 +150,10 @@ export function createTankConfiguration(options = {}) {
     return selectedSpecies.has(key);
   }
 
+  function isReefMode() {
+    return reefMode;
+  }
+
   return {
     setConfiguration,
     toggleSpecies,
@@ -159,5 +162,6 @@ export function createTankConfiguration(options = {}) {
     setFeedKind,
     getState,
     isSpeciesSelected,
+    isReefMode,
   };
 }

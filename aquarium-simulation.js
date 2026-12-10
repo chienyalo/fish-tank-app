@@ -1310,7 +1310,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     uniforms.flow.value = flow;
     waterStep(dt);
     const stepContext = { time, scare };
-    if (tankConfig.getState().reefMode) reef.step(dt, stepContext);
+    if (tankConfig.isReefMode()) reef.step(dt, stepContext);
     updateShrimps(dt);
     for (const c of cories) if (c.g.visible) c.step(dt, stepContext);
     for (const l of loaches) if (l.g.visible) l.step(dt, stepContext);
@@ -1558,7 +1558,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   }
 
   function setTheme(name) {
-    if (tankConfig.getState().reefMode) return themes.current;
+    if (tankConfig.isReefMode()) return themes.current;
     return themes.apply(name);
   }
 
