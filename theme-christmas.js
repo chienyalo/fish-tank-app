@@ -103,9 +103,18 @@ function buildChristmasTree(parent, groundY, obstacles, mats) {
   starGeo.center();
   const starMesh = addMesh(tree, starGeo, mats.star, 0, 2.54, 0);
   starMesh.name = 'christmas-star';
+  const starHalo = addMesh(
+    tree,
+    new T.SphereGeometry(0.28, 12, 8),
+    mats.starHalo,
+    0,
+    2.54,
+    0
+  );
+  starHalo.name = 'christmas-star-halo';
 
   obstacles.push({ p: new T.Vector3(x, baseY + 1.0, z), r: 0.82 });
-  return starMesh;
+  return { starMesh, starHalo };
 }
 
 function buildSnowman(parent, groundY, obstacles, mats) {
@@ -276,14 +285,17 @@ function buildFairyLightGarland(parent, mats) {
   );
 
   const bulbCount = 14;
+  const bulbColors = [0xffd25a, 0xff4d5a, 0x4be08a, 0x7fd4ff, 0xfff1c2];
   const socketGeo = new T.CylinderGeometry(0.022, 0.026, 0.045, 8);
-  const bulbGeo = new T.SphereGeometry(0.055, 12, 8);
+  const bulbGeo = new T.SphereGeometry(0.06, 12, 8);
+  const haloGeo = new T.SphereGeometry(0.135, 10, 8);
   const bulbs = [];
 
   for (let i = 0; i < bulbCount; i++) {
     const x = -3.85 + (i * 7.7) / (bulbCount - 1);
     const sag = 0.32 * (1 - (x / 4.15) ** 2);
     const y = 3.85 - sag;
+    const tint = bulbColors[i % bulbColors.length];
 
     const bulbGroup = new T.Group();
     bulbGroup.name = 'christmas-bulb';
@@ -291,15 +303,29 @@ function buildFairyLightGarland(parent, mats) {
     parent.add(bulbGroup);
 
     const bulbMat = new T.MeshStandardMaterial({
-      color: 0xffe49e,
-      emissive: 0xffc857,
-      emissiveIntensity: 0.85,
-      roughness: 0.25,
+      color: tint,
+      emissive: tint,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+    });
+    const haloMat = new T.MeshBasicMaterial({
+      color: tint,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
     });
 
     addMesh(bulbGroup, socketGeo, mats.pine, 0, -0.025, 0);
     addMesh(bulbGroup, bulbGeo, bulbMat, 0, -0.085, 0);
-    bulbs.push({ group: bulbGroup, material: bulbMat, phase: i * 0.72 });
+    const haloMesh = addMesh(bulbGroup, haloGeo, haloMat, 0, -0.085, 0);
+    bulbs.push({
+      group: bulbGroup,
+      material: bulbMat,
+      halo: haloMesh,
+      haloMat,
+      phase: i * 1.15,
+      speed: 3.1 + (i % 3) * 0.55,
+    });
   }
 
   return bulbs;
@@ -324,18 +350,31 @@ export function buildChristmasScenery(root, groundY) {
     charcoal: new T.MeshStandardMaterial({ color: 0x22242c, roughness: 0.85 }),
     carrot: new T.MeshStandardMaterial({ color: 0xf07824, roughness: 0.52 }),
     ornaments: ORNAMENT_COLORS.map(
-      color => new T.MeshStandardMaterial({ color, roughness: 0.22, metalness: 0.28 })
+      color =>
+        new T.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 0.65,
+          roughness: 0.22,
+          metalness: 0.28,
+        })
     ),
     star: new T.MeshStandardMaterial({
       color: 0xffe680,
       emissive: 0xffd25a,
-      emissiveIntensity: 0.9,
-      roughness: 0.24,
-      metalness: 0.32,
+      emissiveIntensity: 1.35,
+      roughness: 0.22,
+      metalness: 0.3,
+    }),
+    starHalo: new T.MeshBasicMaterial({
+      color: 0xffe184,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
     }),
   };
 
-  const starMesh = buildChristmasTree(group, groundY, obstacles, mats);
+  const { starMesh, starHalo } = buildChristmasTree(group, groundY, obstacles, mats);
   buildSnowman(group, groundY, obstacles, mats);
   buildGiftBoxes(group, groundY, obstacles, mats);
   buildCandyCanesAndPebbles(group, groundY, obstacles, mats);
@@ -346,11 +385,25 @@ export function buildChristmasScenery(root, groundY) {
   }
 
   function update(elapsed) {
-    mats.star.emissiveIntensity = 0.85 + Math.sin(elapsed * 1.9) * 0.28;
-    starMesh.rotation.z = Math.sin(elapsed * 0.7) * 0.04;
+    const starPulse = 0.5 + 0.5 * Math.sin(elapsed * 2.6);
+    mats.star.emissiveIntensity = 0.55 + starPulse * 1.65;
+    starMesh.rotation.z = Math.sin(elapsed * 0.7) * 0.05;
+    starHalo.scale.setScalar(0.8 + starPulse * 0.55);
+    mats.starHalo.opacity = 0.1 + starPulse * 0.24;
+
+    for (let i = 0; i < mats.ornaments.length; i++) {
+      const wave = 0.5 + 0.5 * Math.sin(elapsed * 3.4 + i * 1.55);
+      const blink = wave * wave * wave;
+      mats.ornaments[i].emissiveIntensity = 0.08 + blink * 1.65;
+    }
+
     for (let i = 0; i < bulbs.length; i++) {
       const bulb = bulbs[i];
-      bulb.material.emissiveIntensity = 0.65 + 0.45 * (0.5 + 0.5 * Math.sin(elapsed * 2.1 + bulb.phase));
+      const wave = 0.5 + 0.5 * Math.sin(elapsed * bulb.speed + bulb.phase);
+      const blink = wave * wave * wave;
+      bulb.material.emissiveIntensity = 0.06 + blink * 2.35;
+      bulb.halo.scale.setScalar(0.45 + blink * 1.0);
+      bulb.haloMat.opacity = 0.03 + blink * 0.34;
       bulb.group.rotation.x = Math.sin(elapsed * 0.8 + bulb.phase) * 0.08;
       bulb.group.rotation.z = Math.sin(elapsed * 0.6 + bulb.phase * 0.7) * 0.045;
     }
