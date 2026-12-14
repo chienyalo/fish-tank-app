@@ -52,9 +52,9 @@ function fillWaterBed(left, right, rate, random) {
   }
 }
 
-function addMarimbaStrike(left, right, rate, seconds, midi, onset, duration, volume, pan) {
+function addMarimbaStrike(left, right, rate, midi, onset, duration, volume, pan) {
   const frequency = 440 * 2 ** ((midi - 69) / 12);
-  const length = Math.min(duration + 0.8, seconds - onset);
+  const length = Math.min(duration + 0.8, SOUNDSCAPE_SECONDS - onset);
   for (let j = 0; j < length * rate; j++) {
     const t = j / rate;
     const attack = 1 - Math.exp(-t * 170);
@@ -72,14 +72,13 @@ function addMarimbaStrike(left, right, rate, seconds, midi, onset, duration, vol
   }
 }
 
-function addMelodyAndChords(left, right, rate, seconds) {
+function addMelodyAndChords(left, right, rate) {
   for (let repeat = 0; repeat < 2; repeat++) {
     for (const [beat, midi, duration] of MELODY) {
       addMarimbaStrike(
         left,
         right,
         rate,
-        seconds,
         midi,
         (repeat * 32 + beat) * 0.75 + 0.08,
         duration * 0.75,
@@ -91,17 +90,17 @@ function addMelodyAndChords(left, right, rate, seconds) {
 
   for (let bar = 0; bar < 16; bar++) {
     const chord = CHORDS[Math.floor(bar / 2) % 4];
-    addMarimbaStrike(left, right, rate, seconds, chord[0], bar * 3 + 0.08, 1.5, 0.055, -0.25);
+    addMarimbaStrike(left, right, rate, chord[0], bar * 3 + 0.08, 1.5, 0.055, -0.25);
     for (let step = 1; step < 4; step++) {
-      addMarimbaStrike(left, right, rate, seconds, chord[step], bar * 3 + step * 0.75 + 0.08, 0.8, 0.035, 0.25);
+      addMarimbaStrike(left, right, rate, chord[step], bar * 3 + step * 0.75 + 0.08, 0.8, 0.035, 0.25);
     }
   }
 }
 
-function addBubbles(left, right, rate, seconds, random) {
+function addBubbles(left, right, rate, random) {
   // Quiet bubbles, spaced irregularly; no sharp clicks at either end.
   for (let n = 0; n < 85; n++) {
-    const onset = random() * (seconds - 0.3);
+    const onset = random() * (SOUNDSCAPE_SECONDS - 0.3);
     const frequency = 500 + random() * 650;
     for (let j = 0; j < rate * 0.14; j++) {
       const t = j / rate;
@@ -161,8 +160,8 @@ export function createAquariumSound(context, { random = Math.random } = {}) {
   const right = buffer.getChannelData(1);
 
   fillWaterBed(left, right, rate, random);
-  addMelodyAndChords(left, right, rate, SOUNDSCAPE_SECONDS);
-  addBubbles(left, right, rate, SOUNDSCAPE_SECONDS, random);
+  addMelodyAndChords(left, right, rate);
+  addBubbles(left, right, rate, random);
   applyEdgeFades([left, right], rate);
 
   return connectSoundscapeGraph(context, buffer);
