@@ -49,7 +49,6 @@ export function createTetras(options = {}) {
     createCanvas: customCreateCanvas,
     waterY: defaultWaterY = 4.97,
     onEat = () => {},
-    onFeedClear = () => {},
   } = options;
 
   if (!root) throw new Error('createTetras requires a Three.js root Object3D');
@@ -612,9 +611,7 @@ export function createTetras(options = {}) {
   }
 
   return {
-    bendFish,
     updateVisuals,
-    clearTargets,
     clearTargetForFeed,
     setSpeciesVisibility,
     notifyMeal,
@@ -623,6 +620,5 @@ export function createTetras(options = {}) {
     getSnapshot,
     getVisibleCount,
     getFeedingCount,
-    getSpeciesOf,
   };
 }

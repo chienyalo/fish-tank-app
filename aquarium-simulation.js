@@ -784,7 +784,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     scare.strength *= Math.exp(-dt * 1.4);
 
     tankEnvironment.stepFeed(dt, { time, flow, slosh });
-    tetras.step(dt, { time, scare, slosh, flow, waterY });
+    tetras.step(dt, { time, scare, slosh, waterY });
   }
 
   function updateVisuals(dt = 0) {
