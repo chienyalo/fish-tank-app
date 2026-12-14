@@ -368,6 +368,7 @@ export function buildChristmasScenery(root, groundY) {
     return {
       christmasVisible: group.visible,
       christmasLightCount: bulbs.length,
+      christmasLightGlows: bulbs.map(b => b.material.emissiveIntensity),
       christmasStarGlow: mats.star.emissiveIntensity,
       christmasGeometryFinite,
     };
