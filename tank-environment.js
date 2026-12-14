@@ -1,5 +1,6 @@
 import * as T from './three.module.js';
 import { METRES_PER_UNIT, terminalSpeed, clamp } from './biology.js';
+import { shrimpBlocked, planShrimpRoute, safeShrimpPosition } from './shrimp-navigation.js';
 
 function createDefaultRandom(initialSeed = 223) {
   let seed = initialSeed >>> 0;
@@ -260,6 +261,18 @@ export function createTankEnvironment(options = {}) {
     return getObstacles();
   }
 
+  function isBottomBlocked(x, z) {
+    return shrimpBlocked(x, z, activeObstacles, terrainHeight);
+  }
+
+  function planBottomRoute(position, goal) {
+    return planShrimpRoute(position, goal, activeObstacles, terrainHeight);
+  }
+
+  function findSafeBottomPosition(preferred, occupied = []) {
+    return safeShrimpPosition(preferred, activeObstacles, terrainHeight, occupied);
+  }
+
   function getEdibleFeed(filter) {
     if (!filter) return feeds.slice();
     return feeds.filter(feed => {
@@ -321,6 +334,9 @@ export function createTankEnvironment(options = {}) {
     getGroundY,
     getObstacles,
     setObstacles,
+    isBottomBlocked,
+    planBottomRoute,
+    findSafeBottomPosition,
     getEdibleFeed,
     isFeedActive,
     consumeFeed,

@@ -1,7 +1,6 @@
 import { createReef } from './reef.js';
 import { createGlassCatfish } from './glass-catfish.js';
 import { createLoach } from './loach.js';
-import { planShrimpRoute, shrimpBlocked, safeShrimpPosition } from './shrimp-navigation.js';
 import { createCory } from './cory.js';
 import { createPuffer } from './puffer.js';
 import { createTankEnvironment } from './tank-environment.js';
@@ -972,19 +971,15 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       eaten: 0,
     });
   }
-  const initialShrimpObstacles = tankEnvironment.getObstacles();
   for (const [i, s] of shrimps.entries()) {
-    const p = safeShrimpPosition(
+    const p = tankEnvironment.findSafeBottomPosition(
       { x: s.g.position.x, z: i % 2 ? 1.95 : s.g.position.z },
-      initialShrimpObstacles,
-      terrainHeight,
       shrimps.slice(0, i).map(o => o.g.position)
     );
     s.g.position.set(p.x, terrainHeight(p.x, p.z) + 0.012, p.z);
   }
 
   function updateShrimps(dt) {
-    const activeObstacles = tankEnvironment.getObstacles();
     for (const s of shrimps) {
       if (!s.g.visible) continue;
       const p = s.g.position;
@@ -1011,7 +1006,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         let clear = true;
         for (let k = 1; k <= 12; k++) {
           if (
-            shrimpBlocked(p.x + (dx * k) / 12, p.z + (dz * k) / 12, activeObstacles, terrainHeight) ||
+            tankEnvironment.isBottomBlocked(p.x + (dx * k) / 12, p.z + (dz * k) / 12) ||
             Math.abs(p.x + (dx * k) / 12) > 4.5 ||
             Math.abs(p.z + (dz * k) / 12) > 2.1
           ) {
@@ -1026,11 +1021,9 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         s.route = null;
         s.restUntil = time + 0.4;
       }
-      if (shrimpBlocked(p.x, p.z, activeObstacles, terrainHeight)) {
-        const safe = safeShrimpPosition(
+      if (tankEnvironment.isBottomBlocked(p.x, p.z)) {
+        const safe = tankEnvironment.findSafeBottomPosition(
           p,
-          activeObstacles,
-          terrainHeight,
           shrimps.filter(o => o !== s && o.g.visible).map(o => o.g.position)
         );
         p.x = safe.x;
@@ -1048,7 +1041,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       }
       if (!s.route || (s.route.length === 0 && time > (s.routeAt || 0)) || (target !== s.routeFood && !s.escaping)) {
         const goal = target ? target.m.position : { x: rng(-4.3, 4.3), z: rng(-1.95, 2.05) };
-        s.route = planShrimpRoute(p, goal, activeObstacles, terrainHeight);
+        s.route = tankEnvironment.planBottomRoute(p, goal);
         s.routeAt = time + rng(5, 9);
         s.routeFood = target;
         s.escaping = Boolean(s.route.escape);
@@ -1064,7 +1057,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       }
       if (time - s.watchAt > 12) {
         if (Math.hypot(p.x - s.watchP.x, p.z - s.watchP.z) < 0.06) {
-          s.route = planShrimpRoute(p, { x: 0, z: 1.9 }, activeObstacles, terrainHeight);
+          s.route = tankEnvironment.planBottomRoute(p, { x: 0, z: 1.9 });
           s.escaping = Boolean(s.route.escape);
           s.routeFood = null;
           s.restUntil = 0;
@@ -1096,7 +1089,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
             : Math.min(length, s.speed * dt * (crowded ? 0.72 : 1) * Math.max(0, Math.cos(remaining)));
         const x = clamp(p.x + Math.cos(s.heading) * move, -4.6, 4.6);
         const z = clamp(p.z - Math.sin(s.heading) * move, -2.17, 2.17);
-        if (!shrimpBlocked(x, z, activeObstacles, terrainHeight)) {
+        if (!tankEnvironment.isBottomBlocked(x, z)) {
           p.x = x;
           p.z = z;
           s.blockedFor = 0;
@@ -1107,7 +1100,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
             s.blockedFor = 0;
           }
         }
-        walking = move > 0 && !shrimpBlocked(x, z, activeObstacles, terrainHeight);
+        walking = move > 0 && !tankEnvironment.isBottomBlocked(x, z);
         if (!s.progressAt) {
           s.progressAt = time;
           s.progressP = p.clone();
