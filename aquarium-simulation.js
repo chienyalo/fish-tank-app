@@ -3,16 +3,13 @@ import { createGlassCatfish } from './glass-catfish.js';
 import { createLoach } from './loach.js';
 import { createCory } from './cory.js';
 import { createPuffer } from './puffer.js';
+import { createTetras } from './tetras.js';
+import { createShrimps } from './shrimp.js';
 import { createTankEnvironment } from './tank-environment.js';
 import { createTankConfiguration } from './tank-configuration.js';
 import { createThemes } from './themes.js';
 import * as T from './three.module.js';
-import {
-  swimmingFrequency,
-  bodyWave,
-  feedingProbability,
-  clamp,
-} from './biology.js';
+import { clamp } from './biology.js';
 
 function createHeadlessCanvas(width = 64, height = 64) {
   const noop = () => {};
@@ -536,245 +533,12 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
   caustic.position.y = 0.31;
   root.add(caustic);
 
-  // Schooling fish species
-  const species = [
-    { id: 'lampeye', name: '女王藍眼燈', body: 0xc8d4c6, fin: 0xd4d9b2, scale: [0.57, 0.72], depth: 0.92, layer: 3.42, school: 0.3, cruise: 0.25 },
-    { id: 'neon', name: '霓虹燈', body: 0xffffff, fin: 0xb0c9be, scale: [0.56, 0.68], depth: 1.04, layer: 2.25, school: 0.5, cruise: 0.28 },
-    { id: 'redtail', name: '錫蘭紅尾燈', body: 0xeee6c7, fin: 0xf32720, scale: [0.68, 0.8], depth: 0.9, layer: 2.85, school: 0.1, cruise: 0.32 },
-    { id: 'cardinal', name: '紅蓮燈', body: 0xffffff, fin: 0xd3e3df, scale: [0.72, 0.9], depth: 1.06, layer: 2.45, school: 0.55, cruise: 0.29 },
-  ];
-
-  function bodyTexture(sp) {
-    const el = makeCanvas(256, 128);
-    const g = el.getContext('2d');
-    for (let y = 0; y < 128; y++) {
-      for (let x = 0; x < 256; x++) {
-        const side = Math.abs(Math.sin((y / 128) * Math.PI * 2));
-        const light = 40 + side * 34 + Math.sin((y / 128) * Math.PI * 2) * 6;
-        g.fillStyle = `hsl(${sp === 2 ? 52 : 155},${sp === 2 ? 17 : 8}%,${light + rng(-2.5, 2.5)}%)`;
-        g.fillRect(x, y, 1, 1);
-      }
-    }
-    for (const y of [32, 96]) {
-      if (sp === 1 || sp === 3) {
-        g.fillStyle = '#00bfff';
-        g.fillRect(0, y - 4, 244, 6);
-        g.fillStyle = '#f01632';
-        g.fillRect(0, y + 2, sp === 3 ? 238 : 116, 11);
-      }
-      if (sp === 2) {
-        g.fillStyle = '#283733';
-        g.fillRect(8, y + 1, 240, 7);
-        g.fillStyle = '#b3e5ef';
-        g.fillRect(4, y - 2, 245, 3);
-        g.fillStyle = '#17201d';
-        g.fillRect(7, y - 3, 14, 13);
-      }
-    }
-    for (let x = 15; x < 230; x += 6) {
-      for (let y = 7; y < 124; y += 6) {
-        g.fillStyle = 'rgba(238,251,229,.11)';
-        g.fillRect(x + (y % 12 ? 2 : 0), y, 3, 1);
-      }
-    }
-    const tex = new T.CanvasTexture(el);
-    tex.colorSpace = T.SRGBColorSpace;
-    tex.magFilter = T.LinearFilter;
-    return tex;
-  }
-
-  const bodyMaterials = species.map((sp, i) => {
-    const map = bodyTexture(i);
-    return mat(sp.body, {
-      map,
-      metalness: 0.18,
-      roughness: 0.32,
-      emissive: 0xffffff,
-      emissiveMap: map,
-      emissiveIntensity: 0.13,
-    });
-  });
-
-  function finTexture() {
-    const el = makeCanvas(64, 64);
-    const g = el.getContext('2d');
-    g.fillStyle = 'rgba(229,232,204,.18)';
-    g.fillRect(0, 0, 64, 64);
-    for (let x = 2; x < 64; x += 5) {
-      g.fillStyle = 'rgba(222,229,202,.42)';
-      g.fillRect(x, 0, 1, 64);
-    }
-    const tex = new T.CanvasTexture(el);
-    tex.colorSpace = T.SRGBColorSpace;
-    return tex;
-  }
-
-  const finMap = finTexture();
-  const finMaterials = species.map((sp, i) =>
-    mat(sp.fin, {
-      map: finMap,
-      transparent: true,
-      opacity: i === 2 ? 0.76 : 0.55,
-      side: T.DoubleSide,
-      depthWrite: false,
-      roughness: 0.6,
-    })
-  );
-
-  const eyeOuter = mat(0xb5bda3, { metalness: 0.5, roughness: 0.2 });
-  const irisBlue = mat(0x00bfff, { metalness: 0.5, roughness: 0.12, emissive: 0x006db0, emissiveIntensity: 0.4 });
-  const pupil = mat(0x06100e, { roughness: 0.12 });
-
-  function fin(points, m) {
-    const shape = new T.Shape();
-    points.forEach((p, i) => (i ? shape.lineTo(...p) : shape.moveTo(...p)));
-    shape.closePath();
-    const geo = new T.ShapeGeometry(shape);
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + 0.4) / 0.8, (uv.getY(i) + 0.2) / 0.4);
-    return new T.Mesh(geo, m);
-  }
-
-  const fishes = [];
-  function makeFish(i) {
-    const spIndex = i < 12 ? 0 : i < 18 ? 1 : i < 24 ? 2 : 3;
-    const sp = species[spIndex];
-    const g = new T.Group();
-    const blue = spIndex === 0;
-    const redtail = spIndex === 2;
-    const controls = [
-      [-0.24, 0.013, 0.009],
-      [-0.19, 0.021, 0.014],
-      [-0.12, 0.041, 0.026],
-      [-0.025, 0.061 * sp.depth, 0.037],
-      [0.07, 0.061 * sp.depth, 0.038],
-      [0.155, 0.047, 0.03],
-      [0.208, 0.03, 0.024],
-      [0.245, 0.008, 0.009],
-    ];
-    const curves = new T.CatmullRomCurve3(controls.map(c => V(...c)));
-    const pos = [];
-    const uv = [];
-    const indices = [];
-    const rings = 20;
-    const segments = 40;
-    for (let j = 0; j <= segments; j++) {
-      const section = curves.getPoint(j / segments);
-      for (let k = 0; k <= rings; k++) {
-        const theta = (k / rings) * Math.PI * 2;
-        pos.push(section.x, Math.cos(theta) * section.y - 0.003, Math.sin(theta) * section.z);
-        uv.push(j / segments, k / rings);
-      }
-    }
-    for (let j = 0; j < segments; j++) {
-      for (let k = 0; k < rings; k++) {
-        const n = j * (rings + 1) + k;
-        indices.push(n, n + 1, n + rings + 1, n + 1, n + rings + 2, n + rings + 1);
-      }
-    }
-    const bodyGeo = new T.BufferGeometry();
-    bodyGeo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    bodyGeo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    bodyGeo.setIndex(indices);
-    bodyGeo.computeVertexNormals();
-    const restNormals = new Float32Array(bodyGeo.attributes.normal.array);
-    const body = new T.Mesh(bodyGeo, bodyMaterials[spIndex]);
-    body.castShadow = true;
-    g.add(body);
-    const rest = new Float32Array(pos);
-
-    const tail = new T.Group();
-    tail.position.x = -0.23;
-    g.add(tail);
-    tail.add(
-      fin(
-        redtail
-          ? [[0, 0.013], [-0.145, 0.08], [-0.1, 0], [-0.145, -0.08], [0, -0.013]]
-          : [[0, 0.012], [-0.12, 0.063], [-0.15, 0.042], [-0.155, 0], [-0.15, -0.042], [-0.12, -0.063], [0, -0.012]],
-        finMaterials[spIndex]
-      )
-    );
-    const dorsal = fin([[-0.04, 0.052], [-0.095, 0.116], [-0.16, 0.095], [-0.17, 0.028]], finMaterials[spIndex]);
-    g.add(dorsal);
-    const anal = fin([[0.035, -0.054], [-0.06, -0.097], [-0.16, -0.067], [-0.18, -0.026]], finMaterials[spIndex]);
-    g.add(anal);
-    const mouth = new T.Mesh(new T.TorusGeometry(0.008, 0.0015, 4, 12), pupil);
-    mouth.rotation.y = Math.PI / 2;
-    mouth.position.set(0.245, 0.002, 0);
-    g.add(mouth);
-
-    const pectorals = [];
-    for (const side of [-1, 1]) {
-      const eye = new T.Mesh(new T.SphereGeometry(0.0205, 14, 10), eyeOuter);
-      eye.position.set(0.174, 0.014, side * 0.029);
-      eye.scale.z = 0.4;
-      g.add(eye);
-      const iris = new T.Mesh(new T.SphereGeometry(0.0165, 14, 10), blue ? irisBlue : eyeOuter);
-      iris.position.set(0.176, 0.019, side * 0.037);
-      iris.scale.set(1, blue ? 0.62 : 1, 0.3);
-      g.add(iris);
-      const dot = new T.Mesh(new T.SphereGeometry(0.0095, 12, 8), pupil);
-      dot.position.set(0.179, 0.013, side * 0.041);
-      dot.scale.z = 0.23;
-      g.add(dot);
-      const gill = fin(
-        [[0.105, 0.034], [0.097, 0.006], [0.102, -0.031], [0.107, -0.026], [0.103, 0.005]],
-        mat(0x7d9283, { transparent: true, opacity: 0.45, side: T.DoubleSide })
-      );
-      gill.position.z = side * 0.032;
-      g.add(gill);
-      const wing = fin([[0, 0], [-0.07, 0.012], [-0.08, -0.028], [-0.02, -0.037]], finMaterials[spIndex]);
-      wing.position.set(0.08, -0.02, side * 0.033);
-      g.add(wing);
-      pectorals.push(wing);
-    }
-
-    const p = V(rng(-3.9, 3.8), sp.layer + rng(-0.35, 0.35), rng(-1.6, 1.8));
-    g.position.copy(p);
-    g.scale.setScalar(rng(...sp.scale));
-    root.add(g);
-    const hunger = rng(0.12, 0.95);
-    const boldness = rng(0.15, 0.95);
-    fishes.push({
-      id: fishes.length,
-      g,
-      p,
-      body,
-      bodyGeo,
-      rest,
-      restNormals,
-      mouth,
-      tail,
-      dorsal,
-      anal,
-      pectorals,
-      spIndex,
-      sp,
-      blue,
-      redtail,
-      phase: rand() * Math.PI * 2,
-      length: 0.635 * g.scale.x,
-      v: V(rng(-1, 1), rng(-0.08, 0.08), rng(-0.6, 0.6)).normalize().multiplyScalar(sp.cruise),
-      hunger,
-      boldness,
-      stress: 0,
-      target: null,
-      decisionAt: rng(0.3, 2),
-      cooldown: 0,
-      eaten: 0,
-      state: 'cruise',
-      wander: V(rng(-4, 4), sp.layer, rng(-1.7, 1.7)),
-      wanderAt: rng(3, 9),
-      mealInterest: 0,
-      restUntil: 0,
-      seenMeal: -1,
-    });
-  }
-  for (let i = 0; i < 30; i++) if (i < 12 || i >= 18) makeFish(i);
-
+  // Tank environment, schooling tetras, and ornamental shrimp
   let eaten = 0;
   let mealId = 0;
   let lastStatus = 0;
+  let tetras = null;
+  let shrimps = null;
 
   const tankEnvironment = createTankEnvironment({
     root,
@@ -784,16 +548,20 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     random: rand,
     onWaterEntry: (x, z, strength) => disturb(x, z, strength),
     onFeedRemoved: feed => {
-      for (const f of fishes) {
-        if (f.target === feed) f.target = null;
-      }
-      for (const s of shrimps) {
-        if (s.routeFood === feed) {
-          s.routeFood = null;
-          s.route = [];
-          s.routeIdx = 0;
-        }
-      }
+      tetras?.clearTargetForFeed(feed);
+      shrimps?.clearRouteForFeed(feed);
+    },
+  });
+
+  tetras = createTetras({
+    root,
+    tankEnvironment,
+    random: rand,
+    createCanvas: makeCanvas,
+    waterY,
+    onEat: () => {
+      eaten++;
+      updateStatus('輕啄一口');
     },
   });
 
@@ -810,7 +578,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
 
   function updateStatus(prefix = '') {
     const feeding =
-      fishes.filter(f => f.g.visible && f.target).length +
+      tetras.getFeedingCount() +
       puffers.filter(p => p.g.visible && p.target).length;
     emitStatus(`${prefix ? prefix + ' · ' : ''}${feeding} 尾覓食 · ${tankEnvironment.getFeedCount()} 顆剩餘 · 已吃 ${eaten} 顆`);
   }
@@ -822,11 +590,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     }
     mealId++;
     tankEnvironment.spawnFeed(x, z, tankConfig.getState().feedKind);
-    for (const f of fishes) {
-      f.mealInterest = rand();
-      f.seenMeal = mealId;
-      f.decisionAt = time + rng(0.3, 3.5) * (1.2 - f.boldness * 0.5);
-    }
+    tetras.notifyMeal(mealId, time);
     updateStatus('已投食，可繼續點擊餵食');
     return true;
   }
@@ -835,303 +599,11 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     tankEnvironment.updateFeedVisibility(camera, heightOverride ?? viewportHeight);
   }
 
-  const axis = V(1, 0, 0);
-  const q = new T.Quaternion();
-  const force = V();
-  const delta = V();
-  const repulsion = V();
-  const align = V();
-  const attraction = V();
-  const direction = V();
-
-  function chooseFood(f) {
-    if (f.cooldown > 0 || f.hunger < 0.22 || f.stress > 0.6 || f.mealInterest > 0.35 + 0.55 * f.hunger) {
-      f.target = null;
-      return;
-    }
-    let best = null;
-    let bestScore = -Infinity;
-    for (const food of tankEnvironment.getEdibleFeed({ kind: 'pellet', airborne: false })) {
-      if (food.m.position.y < 0.55) continue;
-      const distance = f.p.distanceTo(food.m.position);
-      const heading = f.v.clone().normalize().dot(food.m.position.clone().sub(f.p).normalize());
-      if (distance > 3.8 || heading < -0.65) continue;
-      const crowd = fishes.filter(o => o !== f && o.target === food).length;
-      const probability = feedingProbability(f.hunger, f.boldness, distance, f.stress, crowd);
-      const score = probability - distance * 0.015;
-      if (score > bestScore) {
-        best = food;
-        bestScore = score;
-      }
-    }
-    if (best && rand() < feedingProbability(f.hunger, f.boldness, f.p.distanceTo(best.m.position), f.stress, 0)) {
-      f.target = best;
-      f.state = 'forage';
-    } else {
-      f.target = null;
-    }
-  }
-
-  function bendFish(f, dt) {
-    const U = f.v.length();
-    const frequency = swimmingFrequency(U, f.length);
-    const glide = f.state === 'rest' ? 0.16 : 1;
-    f.phase += Math.PI * 2 * frequency * dt;
-    const a = f.bodyGeo.attributes.position;
-    const n = f.bodyGeo.attributes.normal;
-    for (let first = 0; first < a.count; first += 21) {
-      const x = f.rest[first * 3];
-      const s = clamp((0.245 - x) / 0.635, 0, 1);
-      const offset = bodyWave(s, f.phase, 0.635) * glide;
-      const derivative = ((bodyWave(s + 0.001, f.phase, 0.635) - bodyWave(s - 0.001, f.phase, 0.635)) / -0.00127) * glide;
-      for (let k = first; k < Math.min(first + 21, a.count); k++) {
-        a.setZ(k, f.rest[k * 3 + 2] + offset);
-        const nx = f.restNormals[k * 3] - derivative * f.restNormals[k * 3 + 2];
-        const ny = f.restNormals[k * 3 + 1];
-        const nz = f.restNormals[k * 3 + 2];
-        const inv = 1 / Math.hypot(nx, ny, nz);
-        n.setXYZ(k, nx * inv, ny * inv, nz * inv);
-      }
-    }
-    a.needsUpdate = true;
-    n.needsUpdate = true;
-    const tailS = (0.245 + 0.23) / 0.635;
-    f.tail.position.z = bodyWave(tailS, f.phase, 0.635) * glide;
-    const dz = (bodyWave(tailS + 0.01, f.phase, 0.635) - bodyWave(tailS - 0.01, f.phase, 0.635)) / 0.0127;
-    f.tail.rotation.y = Math.atan(dz * glide);
-    f.dorsal.position.z = bodyWave(0.57, f.phase, 0.635) * glide;
-    f.anal.position.z = bodyWave(0.55, f.phase, 0.635) * glide;
-    f.pectorals.forEach((p, i) => (p.rotation.y = (i ? 1 : -1) * (0.6 + Math.sin(f.phase * 0.8) * 0.15)));
-    f.mouth.scale.y = 1 + Math.max(0, Math.sin(time * 8 + f.phase)) * (f.cooldown > 0 ? 0.8 : 0.08);
-  }
-
-  // Shrimps
-  const shrimps = [];
-  const shrimpShells = [mat(0xe7b42e, { roughness: 0.35 }), mat(0x0876d9, { roughness: 0.3 }), mat(0xd6212f, { roughness: 0.4 })];
-  const shrimpWhite = mat(0xf4eee0);
-  const shrimpGold = mat(0xffe87c);
-  for (let i = 0; i < 12; i++) {
-    const kind = Math.floor(i / 4);
-    const g = new T.Group();
-    const legs = [];
-    const antennae = [];
-    const shell = shrimpShells[kind];
-    for (let j = 0; j < 7; j++) {
-      const segment = new T.Mesh(new T.SphereGeometry(1, 10, 7), kind === 2 && j % 3 === 1 ? shrimpWhite : shell);
-      segment.position.set(0.1 - j * 0.043, 0.075 - Math.max(0, j - 2) * 0.007, 0);
-      segment.scale.set(j === 0 ? 0.085 : 0.033, 0.047 - j * 0.003, 0.039 - j * 0.003);
-      g.add(segment);
-      if (kind === 0) {
-        const stripe = new T.Mesh(new T.SphereGeometry(1, 8, 5), shrimpGold);
-        stripe.position.copy(segment.position);
-        stripe.position.y += 0.04 - j * 0.003;
-        stripe.scale.set(0.034, 0.005, 0.011);
-        g.add(stripe);
-      }
-    }
-    for (const side of [-1, 1]) {
-      const eye = new T.Mesh(new T.SphereGeometry(0.009, 8, 6), pupil);
-      eye.position.set(0.16, 0.092, side * 0.029);
-      g.add(eye);
-      for (let j = 0; j < 5; j++) {
-        const geo = new T.BufferGeometry().setFromPoints([V(0, 0, 0), V(-0.018, -0.025, side * 0.035), V(0.016, -0.06, side * 0.055)]);
-        const leg = new T.Line(geo, new T.LineBasicMaterial({ color: kind === 1 ? 0x54a5ed : 0xd5bd8b }));
-        leg.position.set(0.1 - j * 0.035, 0.066, side * 0.026);
-        g.add(leg);
-        legs.push(leg);
-      }
-      const curve = new T.QuadraticBezierCurve3(V(0.14, 0.08, side * 0.022), V(0.28, 0.1, side * 0.08), V(0.39, 0.075, side * 0.12));
-      const antenna = new T.Line(
-        new T.BufferGeometry().setFromPoints(curve.getPoints(12)),
-        new T.LineBasicMaterial({ color: kind === 1 ? 0x75bfff : 0xe2cfac })
-      );
-      g.add(antenna);
-      antennae.push(antenna);
-      const fan = new T.Mesh(new T.SphereGeometry(1, 8, 5), kind === 2 ? shrimpWhite : shell);
-      fan.position.set(-0.19, 0.039, side * 0.023);
-      fan.scale.set(0.047, 0.009, 0.028);
-      fan.rotation.y = side * 0.4;
-      g.add(fan);
-    }
-    g.scale.setScalar(rng(0.85, 1.1));
-    g.position.set(-4.2 + rand() * 8.4, 0, 1.45 + rand() * 0.67);
-    root.add(g);
-    shrimps.push({
-      g,
-      kind,
-      legs,
-      antennae,
-      heading: rng(-Math.PI, Math.PI),
-      turnAt: 0,
-      restUntil: rng(1, 4),
-      speed: rng(0.035, 0.065),
-      phase: rng(0, 6.28),
-      avoidUntil: 0,
-      desiredHeading: null,
-      eaten: 0,
-    });
-  }
-  for (const [i, s] of shrimps.entries()) {
-    const p = tankEnvironment.findSafeBottomPosition(
-      { x: s.g.position.x, z: i % 2 ? 1.95 : s.g.position.z },
-      shrimps.slice(0, i).map(o => o.g.position)
-    );
-    s.g.position.set(p.x, terrainHeight(p.x, p.z) + 0.012, p.z);
-  }
-
-  function updateShrimps(dt) {
-    for (const s of shrimps) {
-      if (!s.g.visible) continue;
-      const p = s.g.position;
-      if (s.jump) {
-        s.jump.age += dt;
-        const t = Math.min(1, s.jump.age / 0.65);
-        p.x = s.jump.x + s.jump.dx * t;
-        p.z = s.jump.z + s.jump.dz * t;
-        p.y = terrainHeight(p.x, p.z) + 0.012 + Math.sin(t * Math.PI) * 0.28;
-        s.g.rotation.z = -Math.sin(t * Math.PI) * 0.35;
-        s.g.children.slice(1, 7).forEach((m, i) => (m.rotation.z = Math.sin(t * Math.PI) * (i + 1) * 0.07));
-        if (t === 1) {
-          s.jump = null;
-          s.route = null;
-          s.restUntil = time + 1.2;
-          s.g.rotation.z = 0;
-          s.g.children.slice(1, 7).forEach(m => (m.rotation.z = 0));
-        }
-        continue;
-      }
-      if (time > (s.scareUntil || 0) && scare.strength > 0.25 && (scare.global || Math.hypot(p.x - scare.p.x, p.z - scare.p.z) < 2.1)) {
-        const dx = -Math.cos(s.heading) * 0.45;
-        const dz = Math.sin(s.heading) * 0.45;
-        let clear = true;
-        for (let k = 1; k <= 12; k++) {
-          if (
-            tankEnvironment.isBottomBlocked(p.x + (dx * k) / 12, p.z + (dz * k) / 12) ||
-            Math.abs(p.x + (dx * k) / 12) > 4.5 ||
-            Math.abs(p.z + (dz * k) / 12) > 2.1
-          ) {
-            clear = false;
-          }
-        }
-        s.scareUntil = time + 3 + rand() * 3;
-        if (clear) {
-          s.jump = { x: p.x, z: p.z, dx, dz, age: 0 };
-          continue;
-        }
-        s.route = null;
-        s.restUntil = time + 0.4;
-      }
-      if (tankEnvironment.isBottomBlocked(p.x, p.z)) {
-        const safe = tankEnvironment.findSafeBottomPosition(
-          p,
-          shrimps.filter(o => o !== s && o.g.visible).map(o => o.g.position)
-        );
-        p.x = safe.x;
-        p.z = safe.z;
-        s.route = null;
-      }
-      let target = null;
-      let best = 1.5;
-      for (const food of tankEnvironment.getEdibleFeed({ settled: true })) {
-        const d = p.distanceTo(food.m.position);
-        if (d < best) {
-          best = d;
-          target = food;
-        }
-      }
-      if (!s.route || (s.route.length === 0 && time > (s.routeAt || 0)) || (target !== s.routeFood && !s.escaping)) {
-        const goal = target ? target.m.position : { x: rng(-4.3, 4.3), z: rng(-1.95, 2.05) };
-        s.route = tankEnvironment.planBottomRoute(p, goal);
-        s.routeAt = time + rng(5, 9);
-        s.routeFood = target;
-        s.escaping = Boolean(s.route.escape);
-        if (!target && rand() < 0.25) s.restUntil = time + rng(0.6, 1.6);
-      }
-      while (s.route.length && Math.hypot(p.x - s.route[0].x, p.z - s.route[0].z) < 0.055) {
-        s.route.shift();
-        s.escaping = false;
-      }
-      if (!s.watchP) {
-        s.watchP = p.clone();
-        s.watchAt = time;
-      }
-      if (time - s.watchAt > 12) {
-        if (Math.hypot(p.x - s.watchP.x, p.z - s.watchP.z) < 0.06) {
-          s.route = tankEnvironment.planBottomRoute(p, { x: 0, z: 1.9 });
-          s.escaping = Boolean(s.route.escape);
-          s.routeFood = null;
-          s.restUntil = 0;
-          s.routeAt = time + 2;
-        }
-        s.watchP.copy(p);
-        s.watchAt = time;
-      }
-      while (s.route.length && Math.hypot(p.x - s.route[0].x, p.z - s.route[0].z) < 0.055) s.route.shift();
-      let walking = s.route.length > 0 && (Boolean(target) || time > s.restUntil);
-      if (walking) {
-        const qPt = s.route[0];
-        let dx = qPt.x - p.x;
-        let dz = qPt.z - p.z;
-        const length = Math.hypot(dx, dz);
-        dx /= length;
-        dz /= length;
-        const crowded = shrimps.some(
-          other => other !== s && other.g.visible && Math.hypot(p.x - other.g.position.x, p.z - other.g.position.z) < 0.24
-        );
-        const desired = Math.atan2(-dz, dx);
-        const angle = Math.atan2(Math.sin(desired - s.heading), Math.cos(desired - s.heading));
-        s.heading += clamp(angle, -dt * 0.9, dt * 0.9);
-        if (Math.abs(angle) <= dt * 0.9) s.heading = desired;
-        const remaining = Math.atan2(Math.sin(desired - s.heading), Math.cos(desired - s.heading));
-        const move =
-          Math.abs(remaining) > 0.025
-            ? 0
-            : Math.min(length, s.speed * dt * (crowded ? 0.72 : 1) * Math.max(0, Math.cos(remaining)));
-        const x = clamp(p.x + Math.cos(s.heading) * move, -4.6, 4.6);
-        const z = clamp(p.z - Math.sin(s.heading) * move, -2.17, 2.17);
-        if (!tankEnvironment.isBottomBlocked(x, z)) {
-          p.x = x;
-          p.z = z;
-          s.blockedFor = 0;
-        } else if (move > 0) {
-          s.blockedFor = (s.blockedFor || 0) + dt;
-          if (s.blockedFor > 1) {
-            s.route = null;
-            s.blockedFor = 0;
-          }
-        }
-        walking = move > 0 && !tankEnvironment.isBottomBlocked(x, z);
-        if (!s.progressAt) {
-          s.progressAt = time;
-          s.progressP = p.clone();
-        }
-        if (time - s.progressAt > 5) {
-          if (p.distanceTo(s.progressP) < 0.025 && Math.abs(remaining) < 0.28) {
-            s.route = null;
-            s.routeFood = null;
-            s.restUntil = 0;
-          }
-          s.progressP.copy(p);
-          s.progressAt = time;
-        }
-      }
-      p.y = terrainHeight(p.x, p.z) + 0.012;
-      s.g.rotation.y = s.heading;
-      const slope =
-        (terrainHeight(p.x + 0.03 * Math.cos(s.heading), p.z - 0.03 * Math.sin(s.heading)) -
-          terrainHeight(p.x - 0.03 * Math.cos(s.heading), p.z + 0.03 * Math.sin(s.heading))) /
-        0.06;
-      s.g.rotation.z = Math.atan(slope);
-      s.phase += dt * (walking ? 10 : 3);
-      s.legs.forEach((leg, i) => (leg.rotation.y = Math.sin(s.phase + i * 1.5) * (walking ? 0.28 : 0.1)));
-      s.antennae.forEach((a, i) => (a.rotation.y = Math.sin(time * 1.4 + s.phase * 0.1 + i) * 0.08));
-      if (target && best < 0.18 && tankEnvironment.consumeFeed(target)) {
-        s.eaten++;
-        s.restUntil = time + 2;
-        s.routeAt = 0;
-      }
-    }
-  }
+  shrimps = createShrimps({
+    root,
+    tankEnvironment,
+    random: rand,
+  });
 
   // Other resident species
   const glassCats = [];
@@ -1304,7 +776,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     waterStep(dt);
     const stepContext = { time, scare };
     if (tankConfig.isReefMode()) reef.step(dt, stepContext);
-    updateShrimps(dt);
+    shrimps.step(dt, stepContext);
     for (const c of cories) if (c.g.visible) c.step(dt, stepContext);
     for (const l of loaches) if (l.g.visible) l.step(dt, stepContext);
     for (const c of glassCats) if (c.g.visible) c.step(dt, stepContext);
@@ -1312,157 +784,12 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     scare.strength *= Math.exp(-dt * 1.4);
 
     tankEnvironment.stepFeed(dt, { time, flow, slosh });
-
-    const activeObstacles = tankEnvironment.getObstacles();
-    for (const f of fishes.filter(fish => fish.g.visible)) {
-      f.cooldown = Math.max(0, f.cooldown - dt);
-      f.hunger = clamp(f.hunger + dt * 0.00045, 0, 1);
-      f.stress = Math.max(0, f.stress - dt * 0.05);
-      if (scare.strength > 0.15 && f.p.distanceTo(scare.p) < 2) {
-        f.stress = Math.max(f.stress, 0.65 * (1 - f.boldness));
-      }
-      if (f.target && !tankEnvironment.isFeedActive(f.target)) f.target = null;
-      if (time > f.decisionAt) {
-        chooseFood(f);
-        f.decisionAt = time + rng(1, 3.5);
-      }
-
-      force.set(0, 0, 0);
-      repulsion.set(0, 0, 0);
-      align.set(0, 0, 0);
-      attraction.set(0, 0, 0);
-      let repN = 0;
-      let orientN = 0;
-      let attractN = 0;
-
-      for (const o of fishes) {
-        if (o === f || !o.g.visible) continue;
-        delta.copy(o.p).sub(f.p);
-        const d = delta.length();
-        if (d < 0.29 && d > 0.001) {
-          repulsion.addScaledVector(delta, -1 / (d * d));
-          repN++;
-        } else if (o.spIndex === f.spIndex && d < 1.0 && f.v.dot(delta) > -0.7 * d * f.v.length()) {
-          align.addScaledVector(o.v, 1 / Math.max(o.v.length(), 0.0001));
-          orientN++;
-        } else if (o.spIndex === f.spIndex && d < 2.2) {
-          attraction.addScaledVector(delta, 1 / d);
-          attractN++;
-        }
-      }
-      if (repN) {
-        force.addScaledVector(repulsion.normalize(), 0.75);
-      } else {
-        if (orientN) force.addScaledVector(align.normalize().multiplyScalar(f.sp.cruise).sub(f.v), f.sp.school);
-        if (attractN) force.addScaledVector(attraction.normalize(), f.sp.school * 0.16);
-      }
-
-      if (f.target) {
-        const mouth = V(0.245 * f.g.scale.x, 0, 0).applyQuaternion(f.g.quaternion).add(f.p);
-        delta.copy(f.target.m.position).sub(mouth);
-        const dist = delta.length();
-        if (dist < 0.065 && f.cooldown === 0) {
-          if (tankEnvironment.consumeFeed(f.target)) {
-            f.target = null;
-            f.eaten++;
-            eaten++;
-            f.hunger = Math.max(0, f.hunger - rng(0.13, 0.24));
-            f.cooldown = rng(2, 6);
-            f.state = 'glide';
-            f.restUntil = time + rng(0.5, 1.4);
-            updateStatus('輕啄一口');
-          } else {
-            f.target = null;
-          }
-        } else {
-          const facing = f.target.m.position.clone().sub(f.p).normalize();
-          const aim = f.target.m.position.clone().addScaledVector(facing, -0.245 * f.g.scale.x);
-          const desired = aim
-            .sub(f.p)
-            .normalize()
-            .multiplyScalar(clamp(dist * 1.1, 0.045, 0.62 + f.boldness * 0.2));
-          force.addScaledVector(desired.sub(f.v), 1.55);
-        }
-      }
-
-      if (!f.target) {
-        if (time > f.wanderAt) {
-          f.wander.set(rng(-4.1, 4.1), f.sp.layer + rng(-0.5, 0.3), rng(-1.7, 1.7));
-          f.wanderAt = time + rng(4, 11);
-          if (rand() < 0.2) {
-            f.state = 'rest';
-            f.restUntil = time + rng(0.6, 2.2);
-          } else {
-            f.state = 'cruise';
-          }
-        }
-        if (time > f.restUntil && f.state !== 'cruise') f.state = 'cruise';
-        const cruising = f.state === 'rest' ? 0.045 : f.state === 'glide' ? 0.13 : f.sp.cruise * (0.75 + 0.4 * f.boldness);
-        delta.copy(f.wander).sub(f.p).normalize().multiplyScalar(cruising);
-        force.addScaledVector(delta.sub(f.v), 0.75);
-        force.y += (f.sp.layer - f.p.y) * 0.07;
-      }
-
-      const upper = f.target ? waterY - 0.055 : waterY - 0.28;
-      for (const [key, bottom, top] of [
-        ['x', -4.65, 4.65],
-        ['y', 0.65, upper],
-        ['z', -2.12, 2.12],
-      ]) {
-        const margin = key === 'y' && f.target ? 0.035 : 0.5;
-        if (f.p[key] - bottom < margin) force[key] += (margin - (f.p[key] - bottom)) * 2.4;
-        if (top - f.p[key] < margin) force[key] -= (margin - (top - f.p[key])) * 2.4;
-      }
-      for (const ob of activeObstacles) {
-        delta.copy(f.p).sub(ob.p);
-        const d = delta.length();
-        if (d < ob.r + 0.25 && d > 0.001) force.addScaledVector(delta, ((ob.r + 0.25 - d) * 4) / d);
-      }
-      if (scare.strength > 0.02) {
-        delta.copy(f.p).sub(scare.p);
-        const d = delta.length();
-        if (d < 2.4 && d > 0.01) force.addScaledVector(delta, scare.strength / (d + 0.2));
-      }
-
-      force.addScaledVector(f.v, -0.22 * f.v.length());
-      force.x += slosh.vx * 0.035;
-      force.z += slosh.vz * 0.035;
-      force.clampLength(0, 1.6);
-      f.v.addScaledVector(force, dt);
-      f.v.clampLength(0.025, f.target ? 0.82 : 0.58);
-      f.p.addScaledVector(f.v, dt);
-
-      for (const ob of activeObstacles) {
-        delta.copy(f.p).sub(ob.p);
-        const d = delta.length();
-        const r = ob.r + 0.07;
-        if (d < r && d > 0.001) {
-          delta.multiplyScalar(1 / d);
-          f.p.copy(ob.p).addScaledVector(delta, r);
-          const inward = f.v.dot(delta);
-          if (inward < 0) f.v.addScaledVector(delta, -inward);
-        }
-      }
-      for (const [key, bottom, top] of [
-        ['x', -4.7, 4.7],
-        ['y', 0.55, waterY - 0.055],
-        ['z', -2.2, 2.2],
-      ]) {
-        if (f.p[key] < bottom || f.p[key] > top) {
-          f.p[key] = clamp(f.p[key], bottom, top);
-          f.v[key] *= -0.15;
-        }
-      }
-      f.g.position.copy(f.p);
-      q.setFromUnitVectors(axis, direction.copy(f.v).normalize());
-      f.g.quaternion.rotateTowards(q, dt * (f.target ? 2.3 : 1.4));
-      f.phase += Math.PI * 2 * swimmingFrequency(f.v.length(), f.length) * dt;
-    }
+    tetras.step(dt, { time, scare, slosh, flow, waterY });
   }
 
   function updateVisuals(dt = 0) {
     updateWaterMesh(time);
-    for (const f of fishes) bendFish(f, 0);
+    tetras.updateVisuals(time);
     updateBubbles(dt);
     themes.update(time);
     if (tankEnvironment.getFeedCount() && time - lastStatus > 2) {
@@ -1493,7 +820,6 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
 
   // Tank Configuration & Resident Selection
   const tankConfig = createTankConfiguration({ initialTheme: themes.current });
-  const fishSpecies = f => (f.blue ? 'blue' : f.redtail ? 'redtail' : 'cardinal');
 
   function applyConfigurationState(state) {
     if (state.themeToApply) {
@@ -1509,13 +835,9 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       for (const r of landscapeRocks) r.visible = false;
     }
     tankEnvironment.clearFeed();
-    for (const f of fishes) {
-      f.g.visible = tankConfig.isSpeciesSelected(fishSpecies(f));
-      f.target = null;
-    }
-    for (const s of shrimps) {
-      s.g.visible = tankConfig.isSpeciesSelected(['gold', 'blueShrimp', 'crystal'][s.kind]);
-    }
+    const isSpeciesSelected = key => tankConfig.isSpeciesSelected(key);
+    tetras.setSpeciesVisibility(isSpeciesSelected);
+    shrimps.setSpeciesVisibility(isSpeciesSelected);
     for (const c of glassCats) c.g.visible = tankConfig.isSpeciesSelected('glassCat');
     for (const c of cories) c.g.visible = tankConfig.isSpeciesSelected('cory');
     for (const l of loaches) l.g.visible = tankConfig.isSpeciesSelected('loach');
@@ -1588,22 +910,7 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
 
   // Focused explicit regression-setup helpers
   function placeShrimpForTest(index, config = {}) {
-    const s = shrimps[index];
-    if (!s) throw new RangeError(`Invalid shrimp index: ${index}`);
-    if (config.x !== undefined) s.g.position.x = config.x;
-    if (config.y !== undefined) s.g.position.y = config.y;
-    if (config.z !== undefined) s.g.position.z = config.z;
-    if (config.heading !== undefined) s.heading = config.heading;
-    if ('route' in config) s.route = config.route ? config.route.map(pt => ({ x: pt.x, z: pt.z })) : null;
-    if (config.routeAt !== undefined) s.routeAt = config.routeAt;
-    if ('routeFood' in config) s.routeFood = config.routeFood;
-    if (config.restUntil !== undefined) s.restUntil = config.restUntil;
-    if (config.scareUntil !== undefined) s.scareUntil = config.scareUntil;
-    if (config.desiredHeading !== undefined) s.desiredHeading = config.desiredHeading;
-    if (config.avoidUntil !== undefined) s.avoidUntil = config.avoidUntil;
-    if (config.turnAt !== undefined) s.turnAt = config.turnAt;
-    if (config.clearWatch) s.watchP = null;
-    if (config.clearJump) s.jump = null;
+    shrimps.placeForTest(index, config);
   }
 
   function triggerStartle({ x = 0, y = 2, z = 0, strength = 1, global = true } = {}) {
@@ -1641,13 +948,8 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
     });
   }
 
-  function setFishForTest(index, { hunger, cooldown, mealInterest, recheckFood = true } = {}) {
-    const f = fishes[index];
-    if (!f) throw new RangeError(`Invalid fish index: ${index}`);
-    if (hunger !== undefined) f.hunger = hunger;
-    if (cooldown !== undefined) f.cooldown = cooldown;
-    if (mealInterest !== undefined) f.mealInterest = mealInterest;
-    if (recheckFood) chooseFood(f);
+  function setFishForTest(index, testConfig = {}) {
+    tetras.setForTest(index, testConfig);
   }
 
   function createBloodwormSample() {
@@ -1660,12 +962,12 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
       (configState.reefMode ? 2 : 0) +
       glassCats.filter(c => c.g.visible).length +
       loaches.filter(l => l.g.visible).length +
-      fishes.filter(f => f.g.visible).length +
+      tetras.getVisibleCount() +
       cories.filter(c => c.g.visible).length +
       puffers.filter(p => p.g.visible).length;
-    const shrimpCount = shrimps.filter(s => s.g.visible).length;
+    const shrimpCount = shrimps.getVisibleCount();
     const feedingCount =
-      fishes.filter(f => f.g.visible && f.target).length +
+      tetras.getFeedingCount() +
       puffers.filter(p => p.g.visible && p.target).length;
 
     let waveEnergy = 0;
@@ -1730,55 +1032,8 @@ transformed.x+=sway*(0.2+uFlow)*pow(max(wp.y,0.0),1.4);`
         position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
       },
       foods: tankEnvironment.getFeedSnapshot(),
-      fishes: fishes.map(f => {
-        const a = f.bodyGeo.attributes.position;
-        let maxBendError = null;
-        let normalsUnit = null;
-        if (includeGeometryChecks) {
-          const n = f.bodyGeo.attributes.normal;
-          maxBendError = 0;
-          normalsUnit = true;
-          const glide = f.state === 'rest' ? 0.16 : 1;
-          for (let i = 0; i < a.count; i++) {
-            const expected = f.rest[i * 3 + 2] + bodyWave(clamp((0.245 - f.rest[i * 3]) / 0.635, 0, 1), f.phase, 0.635) * glide;
-            const err = Math.abs(a.getZ(i) - expected);
-            if (err > maxBendError) maxBendError = err;
-            if (Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1) >= 1e-6) normalsUnit = false;
-          }
-        }
-        return {
-          id: f.id,
-          speciesId: f.sp.id,
-          blue: f.blue,
-          redtail: f.redtail,
-          visible: f.g.visible,
-          position: { x: f.p.x, y: f.p.y, z: f.p.z },
-          velocity: { x: f.v.x, y: f.v.y, z: f.v.z },
-          quaternion: f.g.quaternion.toArray(),
-          hunger: f.hunger,
-          boldness: f.boldness,
-          stress: f.stress,
-          eaten: f.eaten,
-          state: f.state,
-          hasTarget: Boolean(f.target),
-          phase: f.phase,
-          length: f.length,
-          bodyVertexCount: a.count,
-          bodyNormalsUnit: normalsUnit,
-          bodyBendError: maxBendError,
-        };
-      }),
-      shrimps: shrimps.map((s, index) => ({
-        index,
-        kind: s.kind,
-        visible: s.g.visible,
-        position: { x: s.g.position.x, y: s.g.position.y, z: s.g.position.z },
-        heading: s.heading,
-        eaten: s.eaten,
-        jumping: Boolean(s.jump),
-        escaping: Boolean(s.escaping),
-        routeLength: s.route ? s.route.length : 0,
-      })),
+      fishes: tetras.getSnapshot({ includeGeometryChecks }),
+      shrimps: shrimps.getSnapshot(),
       puffers: puffers.map((p, index) => ({
         index,
         scale: p.g.scale.x,
