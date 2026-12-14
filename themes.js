@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import { buildChristmasScenery } from './theme-christmas.js';
 
 const HALLOWEEN_PUMPKINS = [
   [-2.85, 1.05, 0.78],
@@ -574,9 +575,10 @@ function isInPrideClearing(pos) {
   );
 }
 
-function collectPlantClearings(classicPlants) {
+function collectPlantClearings(classicPlants, shouldClearChristmasPlant = () => false) {
   const halloweenClearings = [];
   const prideClearings = [];
+  const christmasClearings = [];
   const tmp = new T.Matrix4();
   const pos = new T.Vector3();
 
@@ -591,10 +593,13 @@ function collectPlantClearings(classicPlants) {
       if (isInPrideClearing(pos)) {
         prideClearings.push({ plant, i, matrix: tmp.clone() });
       }
+      if (shouldClearChristmasPlant(pos.x, pos.z)) {
+        christmasClearings.push({ plant, i, matrix: tmp.clone() });
+      }
     }
   }
 
-  return { halloweenClearings, prideClearings };
+  return { halloweenClearings, prideClearings, christmasClearings };
 }
 
 export function createThemes({
@@ -613,6 +618,7 @@ export function createThemes({
 
   const { group, obstacles: halloweenObstacles } = buildHalloweenScenery(root, groundY);
   const { pride, obstacles: prideObstacles, flags } = buildPrideScenery(root, groundY);
+  const christmas = buildChristmasScenery(root, groundY);
 
   const classicObstacles = tankEnvironment.getObstacles();
   const decorVisibility = classicDecor.map(o => o.visible);
@@ -621,13 +627,21 @@ export function createThemes({
 
   const savedColors = [];
   root.traverse(o => {
-    if (o.isMesh && !group.getObjectById(o.id) && o.material?.color) {
+    if (
+      o.isMesh &&
+      !group.getObjectById(o.id) &&
+      !christmas.group.getObjectById(o.id) &&
+      o.material?.color
+    ) {
       savedColors.push([o.material, o.material.color.clone()]);
     }
   });
   const waterBaseColor = waterMaterial?.color ? waterMaterial.color.clone() : null;
 
-  const { halloweenClearings, prideClearings } = collectPlantClearings(classicPlants);
+  const { halloweenClearings, prideClearings, christmasClearings } = collectPlantClearings(
+    classicPlants,
+    christmas.shouldClearPlant
+  );
   const zeroMatrix = new T.Matrix4().makeScale(0, 0, 0);
 
   const themeConfigs = {
@@ -651,6 +665,13 @@ export function createThemes({
       waterTint: 0xb4ddeb,
       rimColor: 0xd8b8ff,
       violetFillColor: 0xe3edff,
+    },
+    christmas: {
+      clearings: christmasClearings,
+      obstacles: christmas.obstacles,
+      waterTint: 0x7cb8d8,
+      rimColor: 0x9fd2ff,
+      violetFillColor: 0xffe0a8,
     },
   };
 
@@ -698,6 +719,7 @@ export function createThemes({
       prideFlagCount: flags.length,
       prideFlagAngles: flags.map(f => f.rotation.x),
       prideGeometryFinite,
+      ...christmas.getSnapshot({ includeGeometryChecks }),
     };
   }
 
@@ -747,10 +769,15 @@ export function createThemes({
   }
 
   function update(elapsed) {
-    if (current !== 'pride') return;
-    for (let i = 0; i < flags.length; i++) {
-      flags[i].rotation.x = Math.sin(elapsed * 0.85 + i * 0.6) * 0.09;
-      flags[i].rotation.z = Math.sin(elapsed * 0.65 + i * 0.45) * 0.035;
+    if (current === 'pride') {
+      for (let i = 0; i < flags.length; i++) {
+        flags[i].rotation.x = Math.sin(elapsed * 0.85 + i * 0.6) * 0.09;
+        flags[i].rotation.z = Math.sin(elapsed * 0.65 + i * 0.45) * 0.035;
+      }
+      return;
+    }
+    if (current === 'christmas') {
+      christmas.update(elapsed);
     }
   }
 
@@ -759,13 +786,14 @@ export function createThemes({
     const themeConfig = themeConfigs[current];
     group.visible = current === 'halloween';
     pride.visible = current === 'pride';
+    christmas.group.visible = current === 'christmas';
     const special = current !== 'classic';
 
     for (const rock of landscapeRocks) {
       rock.visible = !special;
     }
 
-    for (const entry of [...halloweenClearings, ...prideClearings]) {
+    for (const entry of [...halloweenClearings, ...prideClearings, ...christmasClearings]) {
       entry.plant.setMatrixAt(entry.i, entry.matrix);
       entry.plant.instanceMatrix.needsUpdate = true;
     }
