@@ -86,10 +86,10 @@ export function planShrimpRoute(position, goal, obstacles, height) {
     const gx = i % NX;
     const gz = Math.floor(i / NX);
     for (const [dx, dz] of CARDINAL_DIRS) {
-      const nx = gx + dx;
-      const nz = gz + dz;
-      if (nx < 0 || nx >= NX || nz < 0 || nz >= NZ) continue;
-      const j = nz * NX + nx;
+      const nextX = gx + dx;
+      const nextZ = gz + dz;
+      if (nextX < 0 || nextX >= NX || nextZ < 0 || nextZ >= NZ) continue;
+      const j = nextZ * NX + nextX;
       if (!open[j] || parent[j] !== -1) continue;
       const a = gridPoint(i);
       const b = gridPoint(j);
