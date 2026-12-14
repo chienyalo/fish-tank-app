@@ -644,34 +644,49 @@ export function createThemes({
   );
   const zeroMatrix = new T.Matrix4().makeScale(0, 0, 0);
 
+  function updatePrideFlags(elapsed) {
+    for (let i = 0; i < flags.length; i++) {
+      flags[i].rotation.x = Math.sin(elapsed * 0.85 + i * 0.6) * 0.09;
+      flags[i].rotation.z = Math.sin(elapsed * 0.65 + i * 0.45) * 0.035;
+    }
+  }
+
   const themeConfigs = {
     classic: {
+      group: null,
       clearings: [],
       obstacles: classicObstacles,
       waterTint: null,
       rimColor: 0xbacfff,
       violetFillColor: 0xe3edff,
+      update: null,
     },
     halloween: {
+      group,
       clearings: halloweenClearings,
       obstacles: halloweenObstacles,
       waterTint: 0x8871bb,
       rimColor: 0xc8b4ff,
       violetFillColor: 0xffe0bf,
+      update: null,
     },
     pride: {
+      group: pride,
       clearings: prideClearings,
       obstacles: prideObstacles,
       waterTint: 0xb4ddeb,
       rimColor: 0xd8b8ff,
       violetFillColor: 0xe3edff,
+      update: updatePrideFlags,
     },
     christmas: {
+      group: christmas.group,
       clearings: christmasClearings,
       obstacles: christmas.obstacles,
       waterTint: 0x7cb8d8,
       rimColor: 0x9fd2ff,
       violetFillColor: 0xffe0a8,
+      update: christmas.update,
     },
   };
 
@@ -769,24 +784,15 @@ export function createThemes({
   }
 
   function update(elapsed) {
-    if (current === 'pride') {
-      for (let i = 0; i < flags.length; i++) {
-        flags[i].rotation.x = Math.sin(elapsed * 0.85 + i * 0.6) * 0.09;
-        flags[i].rotation.z = Math.sin(elapsed * 0.65 + i * 0.45) * 0.035;
-      }
-      return;
-    }
-    if (current === 'christmas') {
-      christmas.update(elapsed);
-    }
+    themeConfigs[current].update?.(elapsed);
   }
 
   function apply(value) {
     current = Object.hasOwn(themeConfigs, value) ? value : 'classic';
     const themeConfig = themeConfigs[current];
-    group.visible = current === 'halloween';
-    pride.visible = current === 'pride';
-    christmas.group.visible = current === 'christmas';
+    for (const [key, cfg] of Object.entries(themeConfigs)) {
+      if (cfg.group) cfg.group.visible = key === current;
+    }
     const special = current !== 'classic';
 
     for (const rock of landscapeRocks) {

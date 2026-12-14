@@ -1,15 +1,30 @@
 import * as T from './three.module.js';
 
-const CHRISTMAS_CLEARING_ZONES = [
-  [-2.8, 0.85, 1.05], // Left multi-tier Christmas tree
-  [2.85, 0.95, 0.85], // Right snowman
-  [2.15, 1.25, 0.85], // Left gift box cluster
-  [3.48, 1.28, 0.55], // Right gift box
-  [-3.85, 1.75, 0.35], // Left foreground candy cane
-  [3.85, 1.7, 0.35], // Right foreground candy cane
-];
+const CHRISTMAS_PROPS = {
+  tree: { x: -2.8, z: 0.85, clearRadius: 1.05 },
+  snowman: { x: 2.85, z: 0.95, clearRadius: 0.85 },
+  leftGiftCluster: { x: 2.15, z: 1.25, clearRadius: 0.85 },
+  rightGift: { x: 3.48, z: 1.28, clearRadius: 0.55 },
+  leftCane: { x: -3.85, z: 1.75, clearRadius: 0.35 },
+  rightCane: { x: 3.85, z: 1.7, clearRadius: 0.35 },
+};
+
+const CHRISTMAS_CLEARING_ZONES = Object.values(CHRISTMAS_PROPS).map(({ x, z, clearRadius }) => [
+  x,
+  z,
+  clearRadius,
+]);
 
 const ORNAMENT_COLORS = [0xd92b3a, 0xf5c542, 0xfff4d8, 0x2fa866];
+
+function garlandY(x) {
+  return 3.85 - 0.32 * (1 - (x / 4.15) ** 2);
+}
+
+function cubicBlink(elapsed, speed, phase) {
+  const wave = 0.5 + 0.5 * Math.sin(elapsed * speed + phase);
+  return wave * wave * wave;
+}
 
 function createRadialGlowTexture(size = 64) {
   const data = new Uint8Array(size * size * 4);
@@ -56,8 +71,7 @@ function createStarShape(outerRadius, innerRadius) {
 }
 
 function buildChristmasTree(parent, groundY, obstacles, mats) {
-  const x = -2.8;
-  const z = 0.85;
+  const { x, z } = CHRISTMAS_PROPS.tree;
   const baseY = groundY(x, z);
   const tree = new T.Group();
   tree.name = 'christmas-tree';
@@ -135,8 +149,7 @@ function buildChristmasTree(parent, groundY, obstacles, mats) {
 }
 
 function buildSnowman(parent, groundY, obstacles, mats) {
-  const x = 2.85;
-  const z = 0.95;
+  const { x, z } = CHRISTMAS_PROPS.snowman;
   const baseY = groundY(x, z);
   const snowman = new T.Group();
   snowman.name = 'christmas-snowman';
@@ -176,7 +189,7 @@ function buildSnowman(parent, groundY, obstacles, mats) {
 }
 
 function buildGiftBoxes(parent, groundY, obstacles, mats) {
-  function addGift(x, yOffset, z, w, h, d, yaw, boxMat, ribbonMat) {
+  function addGift({ x, yOffset = 0, z, w, h, d, yaw, boxMat, ribbonMat }) {
     const gift = new T.Group();
     gift.position.set(x, groundY(x, z) + yOffset + h * 0.5, z);
     gift.rotation.y = yaw;
@@ -200,14 +213,21 @@ function buildGiftBoxes(parent, groundY, obstacles, mats) {
     }
   }
 
+  const { leftGiftCluster, rightGift } = CHRISTMAS_PROPS;
   // Ground boxes + stacked mini gift box on the right side
-  addGift(2.1, 0, 1.15, 0.42, 0.34, 0.38, 0.18, mats.red, mats.gold);
-  addGift(2.12, 0.34, 1.15, 0.24, 0.2, 0.24, -0.25, mats.pine, mats.gold);
-  addGift(2.28, 0, 1.5, 0.34, 0.26, 0.32, -0.35, mats.gold, mats.red);
-  addGift(3.48, 0, 1.28, 0.36, 0.3, 0.34, 0.32, mats.cream, mats.red);
+  addGift({ x: 2.1, z: 1.15, w: 0.42, h: 0.34, d: 0.38, yaw: 0.18, boxMat: mats.red, ribbonMat: mats.gold });
+  addGift({ x: 2.12, yOffset: 0.34, z: 1.15, w: 0.24, h: 0.2, d: 0.24, yaw: -0.25, boxMat: mats.pine, ribbonMat: mats.gold });
+  addGift({ x: 2.28, z: 1.5, w: 0.34, h: 0.26, d: 0.32, yaw: -0.35, boxMat: mats.gold, ribbonMat: mats.red });
+  addGift({ x: rightGift.x, z: rightGift.z, w: 0.36, h: 0.3, d: 0.34, yaw: 0.32, boxMat: mats.cream, ribbonMat: mats.red });
 
-  obstacles.push({ p: new T.Vector3(2.15, groundY(2.15, 1.25) + 0.28, 1.25), r: 0.48 });
-  obstacles.push({ p: new T.Vector3(3.48, groundY(3.48, 1.28) + 0.22, 1.28), r: 0.34 });
+  obstacles.push({
+    p: new T.Vector3(leftGiftCluster.x, groundY(leftGiftCluster.x, leftGiftCluster.z) + 0.28, leftGiftCluster.z),
+    r: 0.48,
+  });
+  obstacles.push({
+    p: new T.Vector3(rightGift.x, groundY(rightGift.x, rightGift.z) + 0.22, rightGift.z),
+    r: 0.34,
+  });
 }
 
 function buildCandyCanesAndPebbles(parent, groundY, obstacles, mats) {
@@ -252,8 +272,8 @@ function buildCandyCanesAndPebbles(parent, groundY, obstacles, mats) {
     obstacles.push({ p: new T.Vector3(x, baseY + 0.25, z), r: 0.22 });
   }
 
-  addCandyCane(-3.85, 1.75, 0.25, false);
-  addCandyCane(3.85, 1.7, -0.3, true);
+  addCandyCane(CHRISTMAS_PROPS.leftCane.x, CHRISTMAS_PROPS.leftCane.z, 0.25, false);
+  addCandyCane(CHRISTMAS_PROPS.rightCane.x, CHRISTMAS_PROPS.rightCane.z, -0.3, true);
 
   // Snowy white and ice-blue foreground pebbles on left and right, leaving center x ∈ [-1.2, 1.2] open
   const pebbleGeo = new T.SphereGeometry(1, 10, 7);
@@ -289,8 +309,7 @@ function buildFairyLightGarland(parent, mats) {
   const cordPoints = [];
   for (let i = 0; i <= 40; i++) {
     const x = -4.15 + (i / 40) * 8.3;
-    const sag = 0.32 * (1 - (x / 4.15) ** 2);
-    cordPoints.push(new T.Vector3(x, 3.85 - sag, z));
+    cordPoints.push(new T.Vector3(x, garlandY(x), z));
   }
   addMesh(
     parent,
@@ -309,8 +328,7 @@ function buildFairyLightGarland(parent, mats) {
 
   for (let i = 0; i < bulbCount; i++) {
     const x = -3.85 + (i * 7.7) / (bulbCount - 1);
-    const sag = 0.32 * (1 - (x / 4.15) ** 2);
-    const y = 3.85 - sag;
+    const y = garlandY(x);
     const tint = bulbColors[i % bulbColors.length];
 
     const bulbGroup = new T.Group();
@@ -417,15 +435,13 @@ export function buildChristmasScenery(root, groundY) {
     mats.starHalo.opacity = 0.16 + starPulse * 0.36;
 
     for (let i = 0; i < mats.ornaments.length; i++) {
-      const wave = 0.5 + 0.5 * Math.sin(elapsed * 3.4 + i * 1.55);
-      const blink = wave * wave * wave;
+      const blink = cubicBlink(elapsed, 3.4, i * 1.55);
       mats.ornaments[i].emissiveIntensity = 0.08 + blink * 1.65;
     }
 
     for (let i = 0; i < bulbs.length; i++) {
       const bulb = bulbs[i];
-      const wave = 0.5 + 0.5 * Math.sin(elapsed * bulb.speed + bulb.phase);
-      const blink = wave * wave * wave;
+      const blink = cubicBlink(elapsed, bulb.speed, bulb.phase);
       bulb.material.emissiveIntensity = 0.06 + blink * 2.35;
       bulb.halo.scale.setScalar(0.18 + blink * 0.32);
       bulb.haloMat.opacity = 0.04 + blink * 0.52;
