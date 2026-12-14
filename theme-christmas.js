@@ -11,6 +11,27 @@ const CHRISTMAS_CLEARING_ZONES = [
 
 const ORNAMENT_COLORS = [0xd92b3a, 0xf5c542, 0xfff4d8, 0x2fa866];
 
+function createRadialGlowTexture(size = 64) {
+  const data = new Uint8Array(size * size * 4);
+  const half = (size - 1) / 2;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x - half) / half;
+      const dy = (y - half) / half;
+      const d = Math.hypot(dx, dy);
+      const falloff = d >= 1 ? 0 : Math.pow(1 - d, 2.8);
+      const idx = (y * size + x) * 4;
+      data[idx] = 255;
+      data[idx + 1] = 255;
+      data[idx + 2] = 255;
+      data[idx + 3] = Math.round(falloff * 255);
+    }
+  }
+  const tex = new T.DataTexture(data, size, size, T.RGBAFormat);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function addMesh(parent, geo, mat, x, y, z, receiveShadow = false) {
   const m = new T.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -103,15 +124,11 @@ function buildChristmasTree(parent, groundY, obstacles, mats) {
   starGeo.center();
   const starMesh = addMesh(tree, starGeo, mats.star, 0, 2.54, 0);
   starMesh.name = 'christmas-star';
-  const starHalo = addMesh(
-    tree,
-    new T.SphereGeometry(0.28, 12, 8),
-    mats.starHalo,
-    0,
-    2.54,
-    0
-  );
+  const starHalo = new T.Sprite(mats.starHalo);
   starHalo.name = 'christmas-star-halo';
+  starHalo.position.set(0, 2.54, 0);
+  starHalo.scale.setScalar(0.85);
+  tree.add(starHalo);
 
   obstacles.push({ p: new T.Vector3(x, baseY + 1.0, z), r: 0.82 });
   return { starMesh, starHalo };
@@ -286,9 +303,8 @@ function buildFairyLightGarland(parent, mats) {
 
   const bulbCount = 14;
   const bulbColors = [0xffd25a, 0xff4d5a, 0x4be08a, 0x7fd4ff, 0xfff1c2];
-  const socketGeo = new T.CylinderGeometry(0.022, 0.026, 0.045, 8);
-  const bulbGeo = new T.SphereGeometry(0.06, 12, 8);
-  const haloGeo = new T.SphereGeometry(0.135, 10, 8);
+  const socketGeo = new T.CylinderGeometry(0.018, 0.022, 0.04, 8);
+  const bulbGeo = new T.SphereGeometry(0.042, 12, 8);
   const bulbs = [];
 
   for (let i = 0; i < bulbCount; i++) {
@@ -308,20 +324,25 @@ function buildFairyLightGarland(parent, mats) {
       emissiveIntensity: 1.4,
       roughness: 0.2,
     });
-    const haloMat = new T.MeshBasicMaterial({
+    const haloMat = new T.SpriteMaterial({
+      map: mats.glowTexture,
       color: tint,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.4,
+      blending: T.AdditiveBlending,
       depthWrite: false,
     });
 
-    addMesh(bulbGroup, socketGeo, mats.pine, 0, -0.025, 0);
-    addMesh(bulbGroup, bulbGeo, bulbMat, 0, -0.085, 0);
-    const haloMesh = addMesh(bulbGroup, haloGeo, haloMat, 0, -0.085, 0);
+    addMesh(bulbGroup, socketGeo, mats.pine, 0, -0.022, 0);
+    addMesh(bulbGroup, bulbGeo, bulbMat, 0, -0.07, 0);
+    const haloSprite = new T.Sprite(haloMat);
+    haloSprite.position.set(0, -0.07, 0);
+    haloSprite.scale.setScalar(0.36);
+    bulbGroup.add(haloSprite);
     bulbs.push({
       group: bulbGroup,
       material: bulbMat,
-      halo: haloMesh,
+      halo: haloSprite,
       haloMat,
       phase: i * 1.15,
       speed: 3.1 + (i % 3) * 0.55,
@@ -339,7 +360,9 @@ export function buildChristmasScenery(root, groundY) {
 
   const obstacles = [];
 
+  const glowTexture = createRadialGlowTexture(64);
   const mats = {
+    glowTexture,
     trunk: new T.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 }),
     pine: new T.MeshStandardMaterial({ color: 0x1b5e36, roughness: 0.78 }),
     snow: new T.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.55 }),
@@ -366,10 +389,12 @@ export function buildChristmasScenery(root, groundY) {
       roughness: 0.22,
       metalness: 0.3,
     }),
-    starHalo: new T.MeshBasicMaterial({
-      color: 0xffe184,
+    starHalo: new T.SpriteMaterial({
+      map: glowTexture,
+      color: 0xffe28a,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.42,
+      blending: T.AdditiveBlending,
       depthWrite: false,
     }),
   };
@@ -388,8 +413,8 @@ export function buildChristmasScenery(root, groundY) {
     const starPulse = 0.5 + 0.5 * Math.sin(elapsed * 2.6);
     mats.star.emissiveIntensity = 0.55 + starPulse * 1.65;
     starMesh.rotation.z = Math.sin(elapsed * 0.7) * 0.05;
-    starHalo.scale.setScalar(0.8 + starPulse * 0.55);
-    mats.starHalo.opacity = 0.1 + starPulse * 0.24;
+    starHalo.scale.setScalar(0.65 + starPulse * 0.45);
+    mats.starHalo.opacity = 0.16 + starPulse * 0.36;
 
     for (let i = 0; i < mats.ornaments.length; i++) {
       const wave = 0.5 + 0.5 * Math.sin(elapsed * 3.4 + i * 1.55);
@@ -402,8 +427,8 @@ export function buildChristmasScenery(root, groundY) {
       const wave = 0.5 + 0.5 * Math.sin(elapsed * bulb.speed + bulb.phase);
       const blink = wave * wave * wave;
       bulb.material.emissiveIntensity = 0.06 + blink * 2.35;
-      bulb.halo.scale.setScalar(0.45 + blink * 1.0);
-      bulb.haloMat.opacity = 0.03 + blink * 0.34;
+      bulb.halo.scale.setScalar(0.18 + blink * 0.32);
+      bulb.haloMat.opacity = 0.04 + blink * 0.52;
       bulb.group.rotation.x = Math.sin(elapsed * 0.8 + bulb.phase) * 0.08;
       bulb.group.rotation.z = Math.sin(elapsed * 0.6 + bulb.phase * 0.7) * 0.045;
     }
