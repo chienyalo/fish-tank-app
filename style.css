@@ -38,6 +38,14 @@ html[data-theme=pride] button:hover{background:#30375b;color:var(--ink)}
 html[data-theme=pride] button[aria-pressed=true]{background:#c7b6ff;color:#17132b}
 html[data-theme=pride] .notes-content a{color:#b6dcff}
 
+html[data-theme=christmas]{--bg:#071612;--surface:#122923;--ink:#f7f4e9;--muted:#b8cdc4;--line:#2d5549;--accent:#f2c66d}
+html[data-theme=christmas] .scene{background:#0b201b}
+html[data-theme=christmas] .masthead{border-bottom:2px solid transparent;border-image:linear-gradient(90deg,#b8323e,#f2c66d,#2d7d57,#f2c66d,#b8323e) 1}
+html[data-theme=christmas] .mode-switch{background:var(--surface)}
+html[data-theme=christmas] button:hover{background:#21453b;color:var(--ink)}
+html[data-theme=christmas] button[aria-pressed=true]{background:#f2c66d;color:#15241d}
+html[data-theme=christmas] .notes-content a{color:#f6d68e}
+
 .resident-picker{position:relative;min-width:190px}.resident-picker summary{cursor:pointer;padding:10px 14px;border:1px solid #47648b;border-radius:10px;font-size:14px;list-style-position:inside}.resident-panel{position:absolute;top:calc(100% + 8px);left:0;width:290px;max-width:calc(100vw - 40px);max-height:65vh;overflow:auto;z-index:50;background:#101b2d;color:#edf4ff;border:1px solid #47648b;border-radius:14px;padding:14px;box-shadow:0 16px 36px #0008}.resident-panel fieldset{border:0;padding:8px 0;margin:0;border-bottom:1px solid #ffffff18}.resident-panel legend{font-size:12px;color:#9fb7d7;padding-top:8px}.resident-panel fieldset label{display:flex;align-items:center;gap:10px;padding:8px 2px;cursor:pointer;font-size:14px}.resident-panel input{width:17px;height:17px;accent-color:#479fff}.resident-panel small{margin-left:auto;color:#9fb7d7}.resident-presets{display:flex;gap:6px}.resident-presets button{padding:7px 9px;font-size:12px;min-height:34px}.resident-panel p{font-size:12px;color:#f0c477;margin-bottom:0}
 
 /* Consistent inset arrow for every select, including tank and food controls. */
